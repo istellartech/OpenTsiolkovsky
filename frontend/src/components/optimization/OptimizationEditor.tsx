@@ -1,4 +1,5 @@
 import { refineFlightMesh } from '../../lib/optimization'
+import { Pencil } from 'lucide-react'
 import { optButton } from './styles'
 import { LaunchFields } from './LaunchFields'
 import { useContext, type ReactNode } from 'react'
@@ -381,8 +382,16 @@ export function VehicleSummary({ p, onEdit }: { p: Rocket; onEdit?: () => void }
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-[13px] font-semibold">{tr('機体と質量', 'Vehicle and mass')}</h3>
         {onEdit && (
-          <button type="button" className="text-xs font-medium text-signal hover:underline" onClick={onEdit}>
-            {tr('機体を編集', 'Edit vehicle')} →
+          <button
+            type="button"
+            className={cn(
+              optButton,
+              'min-h-9 border-signal/50 bg-signal/10 font-semibold text-signal hover:border-signal hover:bg-signal/15 active:bg-signal/20 pointer-coarse:min-h-11',
+            )}
+            onClick={onEdit}
+          >
+            <Pencil className="size-3.5" aria-hidden />
+            {tr('機体を編集', 'Edit vehicle')}
           </button>
         )}
       </div>
