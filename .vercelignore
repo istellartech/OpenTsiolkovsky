@@ -5,7 +5,9 @@ pkg/
 frontend/node_modules/
 frontend/dist/
 frontend/src/wasm/
-docs/
+# The header shares the README logo.
+docs/*
+!docs/OpenTsiolkovsky_Logo_small.png
 tests/
 .github/
 .claude/
