@@ -242,6 +242,12 @@ pub fn run(input: &ConfigInput, options: &RunOptions) -> Result<Value, AgentErro
 pub fn run_loaded(loaded: &Loaded, options: &RunOptions) -> Result<Value, AgentError> {
     let start = std::time::Instant::now();
     let flight = simulate(&loaded.vehicle);
+    if flight.has_non_finite_state() {
+        return Err(AgentError::new(
+            ErrorKind::Simulation,
+            "non-finite state in trajectory",
+        ));
+    }
     let summary = Summary::new(&loaded.vehicle, &flight).ok_or_else(|| {
         AgentError::new(ErrorKind::Simulation, "the simulation produced no samples")
     })?;

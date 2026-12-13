@@ -464,7 +464,24 @@ fn monte_carlo(
     }
     print_warnings(&result);
     let f = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+    println!(
+        "Completed: {} / {}   Failed: {}",
+        result["completed_cases"], result["cases"], result["failed_cases"]
+    );
+    if let Some(reasons) = result["failure_reasons"].as_object() {
+        for (reason, count) in reasons {
+            eprintln!("  {reason}: {count}");
+        }
+    }
     for s in result["statistics"].as_array().into_iter().flatten() {
+        if s["impacts"] == 0 {
+            println!(
+                "{:<18} 0/{} impacts",
+                s["body"].as_str().unwrap_or_default(),
+                s["cases"]
+            );
+            continue;
+        }
         println!(
             "{:<18} {}/{} impacts, mean {:.6}, {:.6} deg, 99% ellipse {:.0} x {:.0} m (azimuth {:.0} deg)",
             s["body"].as_str().unwrap_or_default(),

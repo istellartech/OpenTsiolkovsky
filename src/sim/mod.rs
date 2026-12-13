@@ -58,6 +58,25 @@ fn detected_impact(events: &[FlightEvent], trajectory: &[Sample]) -> Option<Impa
 }
 
 impl Flight {
+    /// Check every recorded state, including the post-release trajectories.
+    pub fn has_non_finite_state(&self) -> bool {
+        self.trajectory
+            .iter()
+            .chain(self.bodies.iter().flat_map(|b| &b.trajectory))
+            .any(|s| {
+                !s.time_s.is_finite()
+                    || !s.mass_kg.is_finite()
+                    || !s.altitude_m.is_finite()
+                    || !s.latitude_deg.is_finite()
+                    || !s.longitude_deg.is_finite()
+                    || !s.speed_earth_mps.is_finite()
+                    || s.pos_eci()
+                        .into_iter()
+                        .chain(s.vel_eci())
+                        .any(|x| !x.is_finite())
+            })
+    }
+
     /// Ground impact of the vehicle
     pub fn impact(&self) -> Option<ImpactPoint> {
         // A time limit during liftoff can also leave us within a metre of the pad.

@@ -106,3 +106,36 @@ fn prevent_stale_files_and_respect_no_clobber() {
     );
     json(run().arg("--auto-dir"));
 }
+
+#[test]
+fn failed_draws_are_traceable_and_excluded() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    std::fs::write(dir.join("dispersion.json"), r#"{"mass_percent":1000}"#).unwrap();
+    let result = json(cli(dir).args([
+        "monte-carlo",
+        &example("momo"),
+        "-n",
+        "12",
+        "--dispersion",
+        "dispersion.json",
+    ]));
+    let failed = result["failed_cases"].as_u64().unwrap();
+    assert!(failed > 0 && failed < 12);
+    assert_eq!(result["completed_cases"], 12 - failed);
+    assert_eq!(result["failure_reasons"]["invalid_stage_mass"], failed);
+    let mut csv = csv::Reader::from_path(dir.join("output/montecarlo_cases.csv")).unwrap();
+    let col = csv
+        .headers()
+        .unwrap()
+        .iter()
+        .position(|s| s == "max_altitude_m")
+        .unwrap();
+    for row in csv.records() {
+        let row = row.unwrap();
+        assert_eq!(
+            row[col].is_empty(),
+            result["failures"].get(&row[0]).is_some()
+        );
+    }
+}

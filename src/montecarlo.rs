@@ -10,6 +10,7 @@ use crate::math::constants::WGS84_A;
 use crate::sim::{ImpactPoint, simulate};
 use crate::vehicle::{NormalForce, Vehicle};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// 1-sigma dispersions (zero mean)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -336,12 +337,23 @@ pub struct BodyImpact {
     pub impact: Option<ImpactPoint>,
 }
 
-/// Result of one Monte Carlo case
+/// Reason a case was excluded from the statistics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaseFailure {
+    InvalidStageMass,
+    InvalidSeparationTime,
+    EmptyTrajectory,
+    NonFiniteState,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CaseResult {
     pub index: u32,
     pub perturbation: Perturbation,
-    /// NaN when the case produced no trajectory
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<CaseFailure>,
+    /// NaN when the case failed
     pub max_altitude_m: f64,
     pub impacts: Vec<BodyImpact>,
 }
@@ -358,7 +370,35 @@ impl CaseResult {
 /// Fly case `index` of a dispersion run
 pub fn run_case(vehicle: &Vehicle, dispersion: &Dispersion, seed: u64, index: u32) -> CaseResult {
     let perturbation = Perturbation::draw(dispersion, seed, index, vehicle.stage_count());
-    let flight = simulate(&perturbation.apply(vehicle));
+    let perturbed = perturbation.apply(vehicle);
+    let failed = |reason| CaseResult {
+        index,
+        perturbation: perturbation.clone(),
+        failure: Some(reason),
+        max_altitude_m: f64::NAN,
+        impacts: vec![BodyImpact {
+            body: "vehicle".into(),
+            impact: None,
+        }],
+    };
+    for stage in &perturbed.stages {
+        if !stage.mass_initial.is_finite() || stage.mass_initial <= 0.0 {
+            return failed(CaseFailure::InvalidStageMass);
+        }
+        if stage
+            .separation_time
+            .is_some_and(|t| !t.is_finite() || t <= 0.0)
+        {
+            return failed(CaseFailure::InvalidSeparationTime);
+        }
+    }
+    let flight = simulate(&perturbed);
+    if flight.trajectory.is_empty() {
+        return failed(CaseFailure::EmptyTrajectory);
+    }
+    if flight.has_non_finite_state() {
+        return failed(CaseFailure::NonFiniteState);
+    }
     let max_altitude_m = flight
         .trajectory
         .iter()
@@ -375,6 +415,7 @@ pub fn run_case(vehicle: &Vehicle, dispersion: &Dispersion, seed: u64, index: u3
     CaseResult {
         index,
         perturbation,
+        failure: None,
         max_altitude_m,
         impacts,
     }
@@ -433,8 +474,11 @@ pub struct MonteCarlo {
 #[derive(Debug, Clone, Serialize)]
 pub struct MonteCarloSummary {
     pub cases: usize,
-    /// Cases that produced no trajectory
     pub failed_cases: usize,
+    pub completed_cases: usize,
+    pub failure_reasons: BTreeMap<CaseFailure, usize>,
+    /// Zero-based case numbers, matching the case column in the CSV.
+    pub failures: BTreeMap<u32, CaseFailure>,
     pub seed: u64,
     pub dispersion: Dispersion,
     pub statistics: Vec<ImpactStatistics>,
@@ -453,13 +497,20 @@ impl MonteCarlo {
     }
 
     pub fn summary(&self) -> MonteCarloSummary {
+        let mut failure_reasons = BTreeMap::new();
+        let mut failures = BTreeMap::new();
+        for case in &self.cases {
+            if let Some(reason) = case.failure {
+                *failure_reasons.entry(reason).or_insert(0) += 1;
+                failures.insert(case.index, reason);
+            }
+        }
         MonteCarloSummary {
             cases: self.cases.len(),
-            failed_cases: self
-                .cases
-                .iter()
-                .filter(|c| c.max_altitude_m.is_nan())
-                .count(),
+            failed_cases: failures.len(),
+            completed_cases: self.cases.len() - failures.len(),
+            failures,
+            failure_reasons,
             seed: self.seed,
             dispersion: self.dispersion.clone(),
             statistics: self.statistics.clone(),
@@ -777,6 +828,7 @@ mod tests {
         let mk = |lat: f64, lon: f64| CaseResult {
             index: 0,
             perturbation: Perturbation::default(),
+            failure: None,
             max_altitude_m: 0.0,
             impacts: vec![BodyImpact {
                 body: "vehicle".into(),
