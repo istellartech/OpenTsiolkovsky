@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownToLine, PanelLeft, Play, Square, X } from 'lucide-react'
+import { ArrowDownToLine, PanelLeft, Play, SlidersHorizontal, Square, X } from 'lucide-react'
 import { useOptimization } from '../hooks/useOptimization'
 import { useLatest } from '../hooks/useLatest'
 import { tr, useLang } from '../lib/i18n'
@@ -45,10 +45,11 @@ import {
   rocketPresetOptions,
   type OptimizationPresetId,
 } from '../lib/optimization-presets'
-import { OptimizationEditor, VehicleSummary } from './optimization/OptimizationEditor'
+import { LaunchFields } from './optimization/LaunchFields'
+import { OptimizationEditor } from './optimization/OptimizationEditor'
 import { OptimizationHistory } from './optimization/OptimizationHistory'
 import { OptimizationResults, type ResultTab } from './optimization/OptimizationResults'
-import { SetupNav, MissionOverview, MissionLinks } from './optimization/Setup'
+import { SetupNav, MissionLinks } from './optimization/Setup'
 import { OptTabs } from './optimization/controls'
 
 import { OptimizationEditorContext } from './optimization/editor-context'
@@ -559,6 +560,50 @@ export function OptimizationWorkspace({
   const resultOpen = view === 'results'
   const paired = desktop && sideBySide && resultOpen
   const rocket = input && isRocketInput(input.problem) ? input.problem : null
+  const actions = (
+    <>
+      <span
+        className={cn(
+          'min-w-0 truncate text-xs',
+          view === 'setup' ? 'block' : 'ml-auto hidden',
+          (!historyOpen || opt.running) && 'sm:block',
+          issues.length ? 'text-danger' : 'text-ink-2',
+        )}
+        role="status"
+      >
+        {issues.length ? (
+          <button type="button" onClick={() => focusIssue(issues[0])} className="min-h-9 underline underline-offset-4">
+            {tr(issues.length + ' 件の入力エラー', issues.length + ' input errors')} →
+          </button>
+        ) : (
+          statusLabels[opt.status]
+        )}
+        {opt.running && opt.progress && ' · ' + opt.progress.iteration}
+      </span>
+      <button
+        type="button"
+        className={cn(
+          opt.running ? optButton : optPrimary,
+          'shrink-0',
+          view === 'setup' ? 'ml-auto min-h-10 px-5' : 'ml-auto sm:ml-1 max-sm:px-2',
+          historyOpen && !opt.running && 'hidden',
+        )}
+        disabled={!opt.running && (!ready || importing)}
+        title={opt.running ? statusLabels[opt.status] : tr('最適化を実行 (⌘/Ctrl+Enter)', 'Run optimization (⌘/Ctrl+Enter)')}
+        onClick={() => (opt.running ? opt.cancel() : run())}
+      >
+        {opt.running ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
+        {opt.running ? (
+          tr('中断', 'Cancel')
+        ) : (
+          <>
+            <span className={view === 'setup' ? '' : 'max-sm:hidden'}>{tr('最適化を実行', 'Run optimization')}</span>
+            <span className={view === 'setup' ? 'hidden' : 'sm:hidden'}>{tr('実行', 'Run')}</span>
+          </>
+        )}
+      </button>
+    </>
+  )
   return (
     <section
       aria-label={tr('軌道最適化', 'Trajectory optimization')}
@@ -623,65 +668,47 @@ export function OptimizationWorkspace({
           </button>
         </div>
       ) : null}
-      <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-2 py-1.5 sm:px-5">
-        <OptTabs
-          label={tr('最適化の作業', 'Optimization workspace')}
-          className="min-w-0 rounded-lg bg-surface-2 p-1 [&_button]:max-sm:px-2"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'setup', label: tr('条件設定', 'Setup') },
-            {
-              value: 'results',
-              label: opt.running ? tr('計算中', 'Progress') : tr('結果', 'Results'),
-              disabled: !latest && !opt.running && !resultOpen,
-            },
-            { value: 'history', label: tr('履歴', 'History') },
-          ]}
-        />
-        {desktop && resultOpen && (
-          <button
-            type="button"
-            aria-pressed={paired}
-            onClick={() => setSideBySide((v) => !v)}
-            className={cn(optButton, paired && 'border-signal text-signal')}
-          >
-            <PanelLeft className="size-4" />
-            {tr('設定を並べる', 'Show settings')}
-          </button>
-        )}
-        <span
-          className={cn(
-            'ml-auto hidden truncate text-xs',
-            (!historyOpen || opt.running) && 'sm:block',
-            issues.length ? 'text-danger' : 'text-ink-2',
+      <div className="shrink-0 border-b border-line bg-surface">
+        <div className={cn('flex items-center gap-2 px-2 py-1.5 sm:px-5', view === 'setup' && 'mx-auto max-w-[880px] sm:px-6')}>
+          <OptTabs
+            label={tr('最適化の作業', 'Optimization workspace')}
+            className="min-w-0 rounded-lg bg-surface-2 p-1 [&_button]:max-sm:px-2"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'setup', label: tr('条件設定', 'Setup') },
+              {
+                value: 'results',
+                label: opt.running ? tr('計算中', 'Progress') : tr('結果', 'Results'),
+                disabled: !latest && !opt.running && !resultOpen,
+              },
+              { value: 'history', label: tr('履歴', 'History') },
+            ]}
+          />
+          {desktop && resultOpen && (
+            <button
+              type="button"
+              aria-pressed={paired}
+              onClick={() => setSideBySide((v) => !v)}
+              className={cn(optButton, paired && 'border-signal text-signal')}
+            >
+              <PanelLeft className="size-4" />
+              {tr('設定を並べる', 'Show settings')}
+            </button>
           )}
-          role="status"
-        >
-          {issues.length ? tr(issues.length + ' 件の入力エラー', issues.length + ' input errors') : statusLabels[opt.status]}
-          {opt.running && opt.progress && ' · ' + opt.progress.iteration}
-        </span>
-        <button
-          type="button"
-          className={cn(
-            opt.running ? optButton : optPrimary,
-            'ml-auto shrink-0 sm:ml-1 max-sm:px-2',
-            historyOpen && !opt.running && 'hidden',
+          {(view === 'setup' || paired) && rocket && section === 'mission' && (
+            <button
+              type="button"
+              className={cn(optButton, 'ml-auto shrink-0 text-ink-2 max-sm:px-2')}
+              onClick={() => onSection('numerics')}
+              aria-label={tr('その他の設定', 'More settings')}
+            >
+              <SlidersHorizontal className="size-4" />
+              <span className="max-[380px]:sr-only">{tr('その他の設定', 'More settings')}</span>
+            </button>
           )}
-          disabled={!opt.running && (!ready || importing)}
-          title={opt.running ? statusLabels[opt.status] : tr('最適化を実行 (⌘/Ctrl+Enter)', 'Run optimization (⌘/Ctrl+Enter)')}
-          onClick={() => (opt.running ? opt.cancel() : run())}
-        >
-          {opt.running ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
-          {opt.running ? (
-            tr('中断', 'Cancel')
-          ) : (
-            <>
-              <span className="max-sm:hidden">{tr('最適化を実行', 'Run optimization')}</span>
-              <span className="sm:hidden">{tr('実行', 'Run')}</span>
-            </>
-          )}
-        </button>
+          {view !== 'setup' && actions}
+        </div>
       </div>
       <div className="flex min-h-0 flex-1">
         <aside
@@ -691,18 +718,9 @@ export function OptimizationWorkspace({
             paired ? 'w-[400px] shrink-0 border-r border-line' : view === 'setup' ? 'w-full' : 'hidden',
           )}
         >
-          <div className="mx-auto max-w-[1040px] space-y-4 px-3 pb-5 @min-[600px]:px-6">
+          <div className={cn('mx-auto space-y-4 px-3 pb-5 @min-[600px]:px-6', section === 'mission' ? 'max-w-[880px]' : 'max-w-[1040px]')}>
             {section !== 'mission' && <SetupNav section={section} onSection={onSection} />}
             <div className={cn('min-w-0 space-y-4', section === 'mission' && 'pt-4 @min-[600px]:pt-6')}>
-              {section === 'mission' && rocket && (
-                <MissionOverview
-                  p={rocket}
-                  source={simConfig.name}
-                  onImport={importFromSimulation}
-                  onMore={() => onSection('numerics')}
-                  disabled={opt.running || importing || !hydrated}
-                />
-              )}
               {issues.length ? (
                 <section className="rounded-[8px] border border-danger/25 bg-danger/5 p-3" aria-label={tr('入力の問題', 'Input issues')}>
                   <p className="text-[12px] font-medium text-danger">
@@ -784,17 +802,19 @@ export function OptimizationWorkspace({
                 </section>
               ) : input ? (
                 <OptimizationEditorContext.Provider value={ctx}>
-                  <div className={cn(section === 'mission' && rocket && 'grid items-start gap-4 @min-[780px]:grid-cols-[1.2fr_1fr]')}>
-                    <div className="min-w-0 space-y-4">
-                      <OptimizationEditor input={input} section={section} onJson={() => onSection('json')} />
-                    </div>
-                    {section === 'mission' && rocket && (
-                      <div className="min-w-0 space-y-4">
-                        <VehicleSummary p={rocket} onEdit={() => onSection('vehicle')} />
-                        <MissionLinks p={rocket} onSection={onSection} />
-                      </div>
-                    )}
-                  </div>
+                  <OptimizationEditor input={input} section={section} onJson={() => onSection('json')} />
+                  {section === 'mission' && rocket && (
+                    <>
+                      <MissionLinks
+                        p={rocket}
+                        source={simConfig.name}
+                        onImport={importFromSimulation}
+                        disabled={opt.running || importing || !hydrated}
+                        onSection={onSection}
+                      />
+                      <LaunchFields p={rocket} />
+                    </>
+                  )}
                 </OptimizationEditorContext.Provider>
               ) : (
                 <section className="rounded-[9px] border border-line bg-surface p-5">
@@ -939,6 +959,11 @@ export function OptimizationWorkspace({
           </main>
         )}
       </div>
+      {view === 'setup' && (
+        <div className="shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+          <div className="mx-auto flex max-w-[880px] items-center gap-2 px-3 py-2 sm:px-6 sm:py-3">{actions}</div>
+        </div>
+      )}
     </section>
   )
 }

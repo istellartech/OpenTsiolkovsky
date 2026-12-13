@@ -1,7 +1,5 @@
 import { refineFlightMesh } from '../../lib/optimization'
-import { Pencil } from 'lucide-react'
 import { optButton } from './styles'
-import { LaunchFields } from './LaunchFields'
 import { useContext, type ReactNode } from 'react'
 import { tr } from '../../lib/i18n'
 import type { Bounds, EditorSection, MultiStageInput, OptimizationInput, SingleStageInput } from '../../lib/optimization-input'
@@ -33,12 +31,7 @@ export function OptimizationEditor({
   if (!isRocketInput(p)) return <BenchmarkFields input={input} onJson={onJson} />
   return (
     <div className="space-y-3">
-      {section === 'mission' ? (
-        <>
-          <MissionFields p={p} />
-          <LaunchFields p={p} />
-        </>
-      ) : null}
+      {section === 'mission' && <MissionFields p={p} />}
       {section === 'vehicle' ? <VehicleFields p={p} /> : null}
       {section === 'sequence' ? <SequenceFields p={p} /> : null}
       {section === 'constraints' ? <ConstraintFields p={p} /> : null}
@@ -84,8 +77,17 @@ function RangeField({
 
 function MissionFields({ p }: { p: Rocket }) {
   return (
-    <OptGroup className="[&_label]:text-xs [&_input]:min-h-9" title={tr('目標と搭載量', 'Target and payload')}>
-      <div className="grid gap-3 @min-[320px]:grid-cols-2">
+    <OptGroup
+      className="border-signal/25 [&_label]:text-xs [&_input]:min-h-10 [&_input]:text-[16px] [&_input]:font-medium [&_input]:pr-9"
+      title={
+        <span className="block text-balance text-base">
+          {p.kind === 'multi_stage'
+            ? tr('円軌道に投入する衛星質量を最大化', 'Maximize satellite mass at the target orbit')
+            : tr('目標高度での追加搭載量を最大化', 'Maximize extra payload at the target apogee')}
+        </span>
+      }
+    >
+      <div className="grid grid-cols-2 gap-3 @min-[680px]:grid-cols-4">
         {p.kind === 'multi_stage' ? (
           <>
             <OptNumber
@@ -122,7 +124,7 @@ function MissionFields({ p }: { p: Rocket }) {
         {p.kind === 'multi_stage' ? (
           <RangeField
             path="problem.net_payload_kg"
-            className="@min-[320px]:col-span-2"
+            className="col-span-2 [&>p:first-child]:text-xs"
             label={tr('衛星質量を探す範囲', 'Satellite mass search range')}
             value={p.net_payload_kg}
             unit="kg"
@@ -131,7 +133,7 @@ function MissionFields({ p }: { p: Rocket }) {
         ) : (
           <RangeField
             path="problem.additional_payload_kg"
-            className="@min-[320px]:col-span-2"
+            className="col-span-2 [&>p:first-child]:text-xs"
             label={tr('追加ペイロードを探す範囲', 'Additional payload search range')}
             value={p.additional_payload_kg}
             unit="kg"
@@ -244,10 +246,11 @@ function VehicleFields({ p }: { p: Rocket }) {
           : tr('エンジン推力・燃焼時間は機体データの値を固定で使います。', 'Engine thrust and burn time are fixed by the vehicle data.')
       }
     >
-      <div className="grid gap-4">
+      <div className="grid min-w-0 grid-cols-1 gap-4">
+        <OptText path="problem.vehicle.name" label={tr('ケース名', 'Case name')} value={p.vehicle.name} />
         <div className="min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[360px] border-separate border-spacing-y-0.5 text-left text-[12px]">
-            <thead>
+          <table className="w-full @max-[650px]:block @max-[650px]:[&_tbody]:block @max-[650px]:[&_tr]:mb-3 @max-[650px]:[&_tr]:grid @max-[650px]:[&_tr]:grid-cols-[repeat(auto-fit,minmax(120px,1fr))] @max-[650px]:[&_tr]:gap-1 @max-[650px]:[&_th]:col-span-full @max-[650px]:[&_td]:min-w-0 @max-[650px]:[&_td]:px-0 border-separate border-spacing-y-0.5 text-left text-[12px]">
+            <thead className="@max-[650px]:hidden">
               <tr className="text-[11px] text-ink-3">
                 <th className="w-[38%] font-normal" />
                 {stages.map((_, i) => (
@@ -267,6 +270,7 @@ function VehicleFields({ p }: { p: Rocket }) {
                   <th className="pr-2 align-middle font-normal text-ink-2">{row.label}</th>
                   {stages.map((_, i) => (
                     <td key={i} className="px-1">
+                      <span className="block text-[11px] text-ink-3 @min-[650px]:hidden">{tr(`第${i + 1}段`, `Stage ${i + 1}`)}</span>
                       <CompactNumber
                         path={row.path(i)}
                         label={`${row.label} ${tr(`第${i + 1}段`, `stage ${i + 1}`)}`}
@@ -328,9 +332,7 @@ function VehicleFields({ p }: { p: Rocket }) {
               />
             ))}
         </Sub>
-        <div className="xl:hidden">
-          <VehicleSummary p={p} />
-        </div>
+        <VehicleSummary p={p} />
       </div>
     </OptGroup>
   )
@@ -346,7 +348,7 @@ function CompactNumber(props: {
   onValue?: (v: number) => void
 }) {
   return (
-    <div className="[&_label]:sr-only">
+    <div className="[&_label]:sr-only [&_input]:pr-9">
       <OptNumber {...props} />
     </div>
   )
@@ -357,14 +359,14 @@ function Derived({ label, values, warn }: { label: string; values: string[]; war
       <th className="pr-2 font-normal text-ink-3">{label}</th>
       {values.map((v, i) => (
         <td key={i} className={cn('num px-3', warn?.[i] ? 'text-danger' : 'text-ink-2')}>
-          {v}
+          <span className="block text-[11px] text-ink-3 @min-[650px]:hidden">{tr(`第${i + 1}段`, `Stage ${i + 1}`)}</span> {v}
         </td>
       ))}
     </tr>
   )
 }
 
-export function VehicleSummary({ p, onEdit }: { p: Rocket; onEdit?: () => void }) {
+function VehicleSummary({ p }: { p: Rocket }) {
   const m = vehicleMetrics(p)
   const parts =
     p.kind === 'multi_stage'
@@ -381,23 +383,8 @@ export function VehicleSummary({ p, onEdit }: { p: Rocket; onEdit?: () => void }
     <aside className="rounded-[9px] border border-line bg-surface p-4 text-[12px]">
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-[13px] font-semibold">{tr('機体と質量', 'Vehicle and mass')}</h3>
-        {onEdit && (
-          <button
-            type="button"
-            className={cn(
-              optButton,
-              'min-h-9 border-signal/50 bg-signal/10 font-semibold text-signal hover:border-signal hover:bg-signal/15 active:bg-signal/20 pointer-coarse:min-h-11',
-            )}
-            onClick={onEdit}
-          >
-            <Pencil className="size-3.5" aria-hidden />
-            {tr('機体を編集', 'Edit vehicle')}
-          </button>
-        )}
       </div>
-      <div className="mb-3">
-        <OptText path="problem.vehicle.name" label={tr('ケース名', 'Case name')} value={p.vehicle.name} />
-      </div>
+
       <p className="text-[11px] text-ink-3">{tr('打上げ時の全備質量（初期推定）', 'Launch mass (initial guess)')}</p>
       <p className="num text-[22px] font-medium">
         {fmt(m.launchMass / 1000, 2)} <span className="text-[12px] font-normal text-ink-3">t</span>

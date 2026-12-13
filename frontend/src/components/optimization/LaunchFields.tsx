@@ -17,7 +17,7 @@ export function LaunchFields({ p }: { p: MultiStageInput | SingleStageInput }) {
   const timeLabel = tr('打上げ日時（UTC）', 'Launch time (UTC)')
   return (
     <OptGroup title={tr('打上げ条件', 'Launch conditions')}>
-      <div className="grid gap-3 @min-[780px]:grid-cols-2">
+      <div className="grid gap-3 @min-[560px]:grid-cols-2">
         <label className="min-w-0 text-xs font-medium text-ink-2">
           {tr('射場（概略位置）', 'Launch site (approx.)')}
           <select
