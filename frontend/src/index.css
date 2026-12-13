@@ -462,3 +462,89 @@ input[type='number'] {
 dialog [type='search']:focus-visible {
   outline: none;
 }
+
+.desktop-profile {
+  container-type: inline-size;
+}
+@container (width < 540px) {
+  .desktop-profile .flight-plot {
+    inset: 92px 28px 60px 64px;
+    font-size: 11px;
+  }
+
+  .desktop-profile [role='radiogroup'] button {
+    font-size: 11px;
+    padding-inline: 7px;
+  }
+  .desktop-profile h2 + span.num {
+    font-size: 20px;
+  }
+  .desktop-profile h2 {
+    width: 100%;
+  }
+}
+@container (width < 415px) {
+  .desktop-profile .profile-readout {
+    left: 14px;
+    top: 14px;
+  }
+  .desktop-profile h2 {
+    font-size: 12px;
+  }
+  .desktop-profile [role='radiogroup'] button {
+    padding-inline: 5px;
+  }
+}
+.event-strip {
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.event-step {
+  display: flex;
+  flex: 1 0 auto;
+  min-width: 94px;
+  flex-direction: column;
+  align-items: center;
+  color: var(--ink-2);
+  font-size: 12px;
+  padding: 11px 7px 12px;
+  position: relative;
+  gap: 3px;
+  outline-offset: -2px;
+}
+.event-step::before {
+  content: '';
+  position: absolute;
+  top: 22px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--line-strong);
+}
+.event-step:first-child::before {
+  left: 50%;
+}
+.event-step:last-child::before {
+  right: 50%;
+}
+.event-step span:first-child {
+  position: relative;
+  background: var(--surface-2);
+  padding: 2px 8px;
+  font-weight: 500;
+}
+.event-step .num {
+  font-size: 11px;
+}
+.event-step:hover,
+.event-step[aria-current] {
+  color: var(--signal);
+}
+.event-step[aria-current] span:first-child {
+  background: var(--signal);
+  color: var(--signal-ink);
+  border-radius: 4px;
+}

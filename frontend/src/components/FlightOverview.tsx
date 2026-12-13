@@ -3,15 +3,18 @@ import { ArrowRight, Pause, Play, RotateCcw, Share2, SkipBack, SlidersHorizontal
 import { PRESET_OPTIONS } from '../config/presets'
 import type { RunStatus } from '../hooks/useSimulation'
 import { cn } from '../lib/cn'
-import { eventLabel } from '../lib/events'
+import { eventLabel, overviewEvents } from '../lib/events'
 import { flightPlot, reading, type Metric } from '../lib/flightPlot'
 import { fmt, fmtMax } from '../lib/format'
 import { tr } from '../lib/i18n'
 import { playback, SPEEDS, usePlayback } from '../lib/playback'
 import { sampleAt, type Track } from '../lib/trajectory'
+import { Segmented } from './primitives'
+import { DesktopFlight, type Layout } from './DesktopFlight'
 import { VehiclePicker } from './VehiclePicker'
 
 type Props = {
+  desktop: boolean
   name: string
   presetId: string
   onPreset: (id: string) => void
@@ -34,6 +37,7 @@ function seek(t: number) {
 export function FlightOverview(props: Props) {
   const preset = PRESET_OPTIONS.find((p) => p.id === props.presetId)
   const { track, status } = props
+  const [layout, setLayout] = useState<Layout>('split')
   const [map, setMap] = useState(false)
   const [metric, setMetric] = useState<Metric>('alt')
   const stage = useRef<HTMLDivElement>(null)
@@ -70,6 +74,18 @@ export function FlightOverview(props: Props) {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {props.desktop && (
+              <Segmented
+                value={layout}
+                onChange={setLayout}
+                className="mr-3 [&_button]:h-9 [&_button]:px-4"
+                options={[
+                  { value: 'split', label: tr('並列表示', 'Split view') },
+                  { value: 'map', label: tr('3D地図', '3D map') },
+                  { value: 'plot', label: tr('時系列', 'Plot') },
+                ]}
+              />
+            )}
             <button className="flight-action" onClick={props.onShare} aria-label={tr('共有リンクをコピー', 'Copy share link')}>
               <Share2 size={16} />
               <span className="max-sm:hidden">{tr('共有', 'Share')}</span>
@@ -90,7 +106,23 @@ export function FlightOverview(props: Props) {
             {props.stale && tr(' 前の結果を表示中です。', ' Showing previous results.')}
           </p>
         )}
-        {track ? (
+        {track && props.desktop ? (
+          <DesktopFlight
+            track={track}
+            layout={layout}
+            globe={props.globe}
+            onEvents={props.onEvents}
+            player={<Player track={track} markers />}
+            plot={<Profile track={track} metric={metric} />}
+            selector={
+              <Segmented
+                value={metric}
+                onChange={setMetric}
+                options={(['alt', 'groundSpeed', 'downrange'] as const).map((value) => ({ value, label: labels(value).name }))}
+              />
+            }
+          />
+        ) : track ? (
           <div className="flight-grid">
             <section className="flex min-w-0 flex-col gap-4">
               <div ref={stage} className="flight-stage flex flex-col rounded-lg overflow-hidden bg-surface border border-line">
@@ -213,7 +245,7 @@ function Profile({ track, metric }: { track: Track; metric: Metric }) {
   }
   return (
     <div className="absolute inset-0 text-ink select-none" role="group" aria-label={tr(`時間と${name}のグラフ`, `${name} over time`)}>
-      <div className="absolute left-4 top-3 sm:left-6 sm:top-5 flex flex-wrap items-baseline gap-x-4 max-sm:flex-col">
+      <div className="profile-readout absolute left-4 top-3 sm:left-6 sm:top-5 flex flex-wrap items-baseline gap-x-4 max-sm:flex-col">
         <h2 className="text-sm font-medium">
           {name} <span className="text-ink-2">[{unit}]</span>
         </h2>
@@ -301,7 +333,7 @@ function Profile({ track, metric }: { track: Track; metric: Metric }) {
   )
 }
 
-function Player({ track }: { track: Track }) {
+function Player({ track, markers = false }: { track: Track; markers?: boolean }) {
   const { t, playing, speed } = usePlayback((s) => s)
   const Icon = playing ? Pause : t >= track.t1 ? RotateCcw : Play
   return (
@@ -324,23 +356,36 @@ function Player({ track }: { track: Track }) {
         <SkipBack size={18} />
       </button>
       <span className="num text-[13px] whitespace-nowrap sm:min-w-[6rem]">T+{fmt(t)} s</span>
-      <input
-        className="min-w-0 flex-1"
-        type="range"
-        min={track.t0}
-        max={track.t1}
-        step="any"
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-            e.preventDefault()
-            seek(t + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 10 : 1))
-          }
-        }}
-        value={t}
-        aria-label={tr('再生位置（秒）', 'Playback time (seconds)')}
-        onChange={(e) => seek(e.target.valueAsNumber)}
-        style={{ '--progress': ((t - track.t0) / (track.t1 - track.t0)) * 100 + '%' } as React.CSSProperties}
-      />
+      <div className="flex flex-1 min-w-0 relative">
+        {markers && (
+          <div className="absolute inset-x-[7px] top-0 pointer-events-none" aria-hidden="true">
+            {track.events.map((event, i) => (
+              <span
+                key={i}
+                className="absolute w-px h-2 bg-ink-3"
+                style={{ left: ((event.t - track.t0) / (track.t1 - track.t0)) * 100 + '%' }}
+              />
+            ))}
+          </div>
+        )}
+        <input
+          className="min-w-0 flex-1"
+          type="range"
+          min={track.t0}
+          max={track.t1}
+          step="any"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault()
+              seek(t + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 10 : 1))
+            }
+          }}
+          value={t}
+          aria-label={tr('再生位置（秒）', 'Playback time (seconds)')}
+          onChange={(e) => seek(e.target.valueAsNumber)}
+          style={{ '--progress': ((t - track.t0) / (track.t1 - track.t0)) * 100 + '%' } as React.CSSProperties}
+        />
+      </div>
       <select
         value={speed}
         onChange={(e) => playback.setSpeed(Number(e.target.value))}
@@ -358,10 +403,7 @@ function Player({ track }: { track: Track }) {
 }
 
 function Timeline({ track, onEvents, onSeek }: { track: Track; onEvents: () => void; onSeek: (t: number) => void }) {
-  const events = useMemo(() => {
-    const simultaneous = track.events.some((e) => e.kind === 'liftoff' && e.t === track.t0)
-    return track.events.filter((e) => !(simultaneous && e.kind === 'ignition' && e.t === track.t0))
-  }, [track])
+  const events = useMemo(() => overviewEvents(track), [track])
   const index = usePlayback((s) => events.reduce((last, e, i) => (e.t <= s.t ? i : last), -1))
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {

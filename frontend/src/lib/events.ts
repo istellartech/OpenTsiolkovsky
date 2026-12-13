@@ -3,7 +3,13 @@ import { displayName, phaseLabel, type FlightPresentation } from './presentation
 // runs in the solver worker where the UI language is unknown).
 import { tr } from './i18n'
 import type { FlightMode } from './simulation'
-import type { FallTrack, FlightEvent } from './trajectory'
+import type { FallTrack, FlightEvent, TimelineTrack } from './trajectory'
+
+/** Keep one launch marker when ignition and liftoff coincide. */
+export function overviewEvents(track: TimelineTrack) {
+  const simultaneous = track.events.some((e) => e.kind === 'liftoff' && e.t === track.t0)
+  return track.events.filter((e) => !(simultaneous && e.kind === 'ignition' && e.t === track.t0))
+}
 
 export function eventLabel(e: FlightEvent, presentation?: FlightPresentation): string {
   const phase = phaseLabel(presentation, e.stage ?? 1)

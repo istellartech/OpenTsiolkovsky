@@ -299,6 +299,7 @@ export default function App() {
 
       {overview ? (
         <FlightOverview
+          desktop={isDesktop}
           {...picker}
           name={config.name}
           presetId={sim.presetId}

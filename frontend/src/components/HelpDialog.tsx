@@ -104,14 +104,14 @@ export function HelpDialog({ onClose, showShortcuts }: { onClose: () => void; sh
         <Section title={tr('飛行概要', 'Flight overview')}>
           <p>
             {tr(
-              '機体名を押してロケットを選び、再生ボタンを押します。グラフや「飛行イベント」を押すと、その時刻に移動します。',
+              '機体を選んで再生します。グラフやイベントを押すと、地図とグラフがその時刻に移動します。',
               'Select a rocket by name and press Play. Select a point on the chart or a timeline event to jump to that time.',
             )}
           </p>
           <p>
             {tr(
-              '下の数値カードでグラフを切り替えます。「3D地図」では地図上で飛行経路を確認できます。',
-              'Choose a metric below the chart to change the view. Select 3D to see the path on a map.',
+              'PCでは境界をドラッグして地図とグラフの幅を調整できます。ダブルクリックで初期幅に戻ります。スマホでは下の指標でグラフを切り替えます。',
+              'On desktop, drag the map/plot divider to resize or double-click to reset. On mobile, select a metric below the chart.',
             )}
           </p>
         </Section>
