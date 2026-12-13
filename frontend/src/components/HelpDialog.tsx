@@ -104,8 +104,8 @@ export function HelpDialog({ onClose, showShortcuts }: { onClose: () => void; sh
         <Section title={tr('飛行概要', 'Flight overview')}>
           <p>
             {tr(
-              '機体を選んで再生します。グラフやイベントを押すと、地図とグラフがその時刻に移動します。',
-              'Select a rocket by name and press Play. Select a point on the chart or a timeline event to jump to that time.',
+              '機体名のボタンで機体を選びます。グラフやイベントを押すと、その時刻へ移動します。',
+              'Select a vehicle using the vehicle name button. Choose a chart point or event to jump to that time.',
             )}
           </p>
           <p>

@@ -32,36 +32,33 @@ export function VehiclePicker({
   const [filter, setFilterState] = useState<PresetFilter>({ query: '', category: 'all', country: null })
   const setFilter = useCallback((f: Partial<PresetFilter>) => setFilterState((prev) => ({ ...prev, ...f })), [])
   const current = PRESET_OPTIONS.find((p) => p.id === presetId)
-  const close = useCallback(() => setOpen(false), [])
+  const label = current?.label || name || tr('カスタム', 'Custom')
+  const choose = tr('機体を選ぶ', 'Choose a vehicle')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const close = useCallback(() => {
+    setOpen(false)
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
+  }, [])
 
   return (
     <div className="relative min-w-0 flex-1">
       <button
         type="button"
+        ref={trigger}
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          'flex h-10 w-full min-w-0 items-center gap-2 rounded-lg text-left hover:bg-surface-2 max-w-full',
-          !prominent && 'px-2',
-        )}
+        aria-label={`${choose} — ${label}`}
+        title={`${choose} — ${label}`}
+        onClick={() => setOpen(true)}
+        className={cn('vehicle-select', prominent && 'vehicle-select-large')}
       >
-        <span
-          className={cn(
-            'min-w-0 truncate',
-            prominent ? 'text-[25px] sm:text-[30px] font-semibold tracking-tight' : 'text-[13px] font-medium',
-          )}
-        >
-          {current ? current.label : name || tr('カスタム', 'Custom')}
+        <svg viewBox="0 0 18 32" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 26V9Q6 5 9 1Q12 5 12 9V26Z M6 17L2 23V28L6 25 M12 17L16 23V28L12 25 M7.5 26L6 30H12L10.5 26 M6 10H12 M6 14H12" />
+        </svg>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="vehicle-select-arrow">
+          <ChevronDown size={17} strokeWidth={2.25} />
         </span>
-        {!prominent && (
-          <span className="hidden truncate text-[12px] text-ink-3 2xl:inline">
-            {current ? current.kind : tr('編集中の設定', 'Edited settings')}
-          </span>
-        )}
-        <ChevronDown
-          className={cn('shrink-0 text-ink-2', prominent ? 'size-6 rounded-full border border-line bg-surface p-1' : 'size-3.5')}
-        />
       </button>
       {open && (
         <PickerPanel
@@ -70,12 +67,12 @@ export function VehiclePicker({
           filter={filter}
           setFilter={setFilter}
           onPreset={(id) => {
-            setOpen(false)
+            close()
             setFilter({ query: '' })
             onPreset(id)
           }}
           onBlank={() => {
-            setOpen(false)
+            close()
             onBlank()
           }}
         />
@@ -172,7 +169,7 @@ function PickerPanel({
                 setFilter({ query: e.target.value })
                 setActiveId(null)
               }}
-              placeholder={tr('機体名・射場で検索（例: H3, Falcon, 長征）', 'Search name or site (e.g. H3, Falcon, Soyuz)')}
+              placeholder={tr('機体名・射場で検索', 'Search by vehicle or launch site')}
               aria-label={tr('機体を検索', 'Search vehicles')}
               aria-controls="vehicle-picker-list"
               className="min-w-0 flex-1 bg-transparent text-[13px] focus-visible:outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:hidden"
@@ -307,10 +304,7 @@ function PickerPanel({
           </div>
         </div>
         <p className="border-t border-line px-4 py-2 text-xs text-ink-2">
-          {tr(
-            '各モデルは推定値を含みます。機体設定の「概要」で出典と仮定を確認できます。',
-            'Models include estimates. See Overview in vehicle settings for sources and assumptions.',
-          )}
+          {tr('推定値・出典は「機体設定 → 概要」に記載しています。', 'See Settings → Overview for estimates and sources.')}
         </p>
       </div>
     </dialog>

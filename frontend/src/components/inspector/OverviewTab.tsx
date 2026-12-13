@@ -1,7 +1,7 @@
 import { phaseLabel, structureLabel } from '../../lib/presentation'
 import { StructureFields } from './PresentationFields'
 import type { InspectorNav } from '../Inspector'
-import { AlertTriangle, Target, ChevronRight } from 'lucide-react'
+import { AlertTriangle, Target, Pencil, ChevronRight } from 'lucide-react'
 import { optimizationKindFor } from '../../lib/optimization-bridge'
 import { sampleOptimizationStatus } from '../../lib/optimization-presets'
 import type { Config } from '../../lib/config'
@@ -46,21 +46,25 @@ export function Overview({
 
   return (
     <div>
-      <input
-        aria-label={tr('名称', 'Name')}
-        value={config.name}
-        onChange={(e) => patch((c) => ({ ...c, name: e.target.value }))}
-        className="-mx-1.5 w-[calc(100%+12px)] rounded-[6px] border border-transparent bg-transparent px-1.5 py-0.5 text-[17px] font-semibold tracking-tight outline-none hover:border-line focus:border-signal"
-      />
-      <p className="mt-0.5 text-[12px] text-ink-2">
+      <label className="flex items-center gap-2 rounded-md border border-line bg-surface-2 px-2.5 focus-within:border-signal">
+        <Pencil aria-hidden="true" size={14} className="shrink-0 text-ink-3" />
+        <input
+          aria-label={tr('名称', 'Name')}
+          value={config.name}
+          onChange={(e) => patch((c) => ({ ...c, name: e.target.value }))}
+          className="h-9 min-w-0 flex-1 bg-transparent text-[14px] font-medium"
+        />
+      </label>
+      <p className="mt-2 text-[12px] text-ink-2">
         {structureLabel(config.presentation, config.stages.length)} · {preset ? preset.site : tr('カスタム設定', 'Custom configuration')}
       </p>
-      {preset && <p className="mt-2 text-[12px] leading-relaxed text-ink-2">{preset.description}</p>}
+
       {preset && (
         <details className="mt-3 text-xs text-ink-2">
           <summary className="cursor-pointer font-medium hover:text-ink">
-            {tr('推定値・仮定を含むモデルです。詳細を見る', 'Includes estimates and assumptions. View details')}
+            {tr('モデルの説明・推定値・仮定', 'Model details and assumptions')}
           </summary>
+          <p className="mt-2 leading-relaxed">{preset.description}</p>
           <PresetReview preset={preset} />
         </details>
       )}
@@ -88,131 +92,111 @@ export function Overview({
         </ul>
       )}
 
-      <div className="mt-4 divide-y divide-line rounded-xl border border-line overflow-hidden">
-        {(
-          [
-            ['launch', tr('発射と計算', 'Launch & run'), tr('場所・日時・計算時間', 'Site, date and duration')],
-            ['vehicle', tr('機体', 'Vehicle'), tr('質量・エンジン・段構成', 'Mass, engines and stages')],
-            ['aero', tr('空力', 'Aerodynamics'), tr('直径・空気抵抗', 'Diameter and drag')],
-            ['flight', tr('姿勢と風', 'Attitude & wind'), tr('飛行姿勢・風速・風向', 'Orientation and wind profile')],
-          ] as const
-        ).map(([tab, name, hint]) => (
-          <button
-            key={tab}
-            onClick={() => onNav({ tab, stage: 0 })}
-            className="flex w-full gap-3 p-3 items-center text-left hover:bg-surface-2"
-          >
-            <span className="flex-1">
-              <strong className="block font-medium">{name}</strong>
-              <span className="text-xs text-ink-2">{hint}</span>
-            </span>
-            <ChevronRight className="text-ink-3" size={15} />
-          </button>
-        ))}
-      </div>
-      <OptimizeCard config={config} presetId={presetId} onOptimize={onOptimize} />
+      <h3 className="mb-1.5 mt-5 text-[12px] font-semibold">{tr('燃焼・分離シーケンス', 'Sequence')}</h3>
+      <SequenceChart specs={specs} onSelect={(stage) => onNav({ tab: 'vehicle', stage })} />
 
-      <div className="mt-5">
+      <div className="mt-4 divide-y divide-line border-y border-line">
+        <details className="overview-section">
+          <summary>{tr('計算区間ごとの値', 'Interval data')}</summary>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[12px]">
+              <thead>
+                <tr className="text-[11px] text-ink-3">
+                  <th className="py-1 pr-2 text-left font-normal">{tr('区間', 'Interval')}</th>
+                  <th className="py-1 pr-2 text-right font-normal">{tr('開始質量 t', 'Start mass t')}</th>
+                  <th className="py-1 pr-2 text-right font-normal">{tr('消費量 t', 'Consumed t')}</th>
+                  <th className="py-1 pr-2 text-right font-normal">{tr('推力 kN', 'Thrust kN')}</th>
+                  <th className="py-1 pr-2 text-right font-normal">Isp s</th>
+                  <th className="whitespace-nowrap py-1 text-right font-normal">Δv km/s</th>
+                </tr>
+              </thead>
+              <tbody>
+                {specs.stages.map((s) => (
+                  <tr
+                    key={s.index}
+                    onClick={() => onNav({ tab: 'vehicle', stage: s.index })}
+                    className="cursor-pointer border-t border-line hover:bg-surface-2"
+                    title={tr(
+                      `${phaseLabel(specs.presentation, s.index + 1)}の設定を開く`,
+                      `Open ${phaseLabel(specs.presentation, s.index + 1)} settings`,
+                    )}
+                  >
+                    <td className="py-1.5 pr-2">
+                      <span
+                        className="mr-1.5 inline-block h-2 w-2 rounded-full align-middle"
+                        style={{ background: stageColorVar(s.index + 1) }}
+                      />
+                      {phaseLabel(specs.presentation, s.index + 1)}
+                    </td>
+                    <td className="num py-1.5 pr-2 text-right">{fmt(s.stackMass / 1000, 1)}</td>
+                    <td className="num py-1.5 pr-2 text-right">{fmt(s.propellant / 1000, 1)}</td>
+                    <td className="num py-1.5 pr-2 text-right">{fmt(s.thrustMax / 1000, 0)}</td>
+                    <td className="num py-1.5 pr-2 text-right">{fmt(s.isp, 0)}</td>
+                    <td className="num py-1.5 text-right">{fmt(s.dv / 1000, 2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-1 text-[11px] text-ink-3">
+            {tr(
+              '開始質量は上段を含む区間開始時の機体全体。消費量・推力・Isp・Δvは区間ごとの合成値で、実機の段別諸元ではありません。',
+              'Start mass is the whole vehicle at the interval start, including upper stages. Consumption, thrust, Isp and Δv are combined interval values, not physical stage specifications.',
+            )}
+          </p>
+        </details>
+        <details className="overview-section">
+          <summary>{tr('発射条件', 'Launch conditions')}</summary>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
+            <dt className="text-ink-3">{tr('地点', 'Site')}</dt>
+            <dd className="num">
+              {fmt(launch.latitude_deg, 3)}°, {fmt(launch.longitude_deg, 3)}° · {tr('標高', 'alt.')} {launch.altitude_m ?? 0} m
+            </dd>
+            <dt className="text-ink-3">{tr('日時', 'Date')}</dt>
+            <dd className="num">
+              {dt.getUTCFullYear()}-{pad2(dt.getUTCMonth() + 1)}-{pad2(dt.getUTCDate())} {pad2(dt.getUTCHours())}:{pad2(dt.getUTCMinutes())}{' '}
+              UTC
+            </dd>
+            <dt className="text-ink-3">{tr('打上げ方位', 'Launch azimuth')}</dt>
+            <dd className="num">
+              {isRows(az) || isRows(el)
+                ? tr(
+                    `${curveValue(az)}°（姿勢プログラム ${programPoints}点）`,
+                    `${curveValue(az)}° (attitude program, ${programPoints} points)`,
+                  )
+                : tr(`${curveValue(az)}° · 仰角 ${curveValue(el, 90)}°`, `${curveValue(az)}° · elevation ${curveValue(el, 90)}°`)}
+            </dd>
+          </dl>
+        </details>
         <StructureFields config={config} patch={patch} />
-      </div>
-      <h3 className="mb-1.5 mt-5 text-[12px] font-semibold">{tr('計算区間ごとの値', 'Figures by calculation interval')}</h3>
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[12px]">
-          <thead>
-            <tr className="text-[11px] text-ink-3">
-              <th className="py-1 pr-2 text-left font-normal">{tr('区間', 'Interval')}</th>
-              <th className="py-1 pr-2 text-right font-normal">{tr('開始質量 t', 'Start mass t')}</th>
-              <th className="py-1 pr-2 text-right font-normal">{tr('消費量 t', 'Consumed t')}</th>
-              <th className="py-1 pr-2 text-right font-normal">{tr('推力 kN', 'Thrust kN')}</th>
-              <th className="py-1 pr-2 text-right font-normal">Isp s</th>
-              <th className="whitespace-nowrap py-1 text-right font-normal">Δv km/s</th>
-            </tr>
-          </thead>
-          <tbody>
-            {specs.stages.map((s) => (
-              <tr
-                key={s.index}
-                onClick={() => onNav({ tab: 'vehicle', stage: s.index })}
-                className="cursor-pointer border-t border-line hover:bg-surface-2"
-                title={tr(
-                  `${phaseLabel(specs.presentation, s.index + 1)}の設定を開く`,
-                  `Open ${phaseLabel(specs.presentation, s.index + 1)} settings`,
-                )}
-              >
-                <td className="py-1.5 pr-2">
-                  <span
-                    className="mr-1.5 inline-block h-2 w-2 rounded-full align-middle"
-                    style={{ background: stageColorVar(s.index + 1) }}
-                  />
-                  {phaseLabel(specs.presentation, s.index + 1)}
-                </td>
-                <td className="num py-1.5 pr-2 text-right">{fmt(s.stackMass / 1000, 1)}</td>
-                <td className="num py-1.5 pr-2 text-right">{fmt(s.propellant / 1000, 1)}</td>
-                <td className="num py-1.5 pr-2 text-right">{fmt(s.thrustMax / 1000, 0)}</td>
-                <td className="num py-1.5 pr-2 text-right">{fmt(s.isp, 0)}</td>
-                <td className="num py-1.5 text-right">{fmt(s.dv / 1000, 2)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-1 text-[11px] text-ink-3">
-        {tr(
-          '開始質量は上段を含む区間開始時の機体全体。消費量・推力・Isp・Δvは区間ごとの合成値で、実機の段別諸元ではありません。',
-          'Start mass is the whole vehicle at the interval start, including upper stages. Consumption, thrust, Isp and Δv are combined interval values, not physical stage specifications.',
-        )}
-      </p>
-
-      <h3 className="mb-1.5 mt-5 text-[12px] font-semibold">{tr('シーケンス', 'Sequence')}</h3>
-      <SequenceChart specs={specs} />
-
-      <h3 className="mb-1 mt-5 text-[12px] font-semibold">{tr('発射条件', 'Launch conditions')}</h3>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
-        <dt className="text-ink-3">{tr('地点', 'Site')}</dt>
-        <dd className="num">
-          {fmt(launch.latitude_deg, 3)}°, {fmt(launch.longitude_deg, 3)}° · {tr('標高', 'alt.')} {launch.altitude_m ?? 0} m
-        </dd>
-        <dt className="text-ink-3">{tr('日時', 'Date')}</dt>
-        <dd className="num">
-          {dt.getUTCFullYear()}-{pad2(dt.getUTCMonth() + 1)}-{pad2(dt.getUTCDate())} {pad2(dt.getUTCHours())}:{pad2(dt.getUTCMinutes())} UTC
-        </dd>
-        <dt className="text-ink-3">{tr('打上げ方位', 'Launch azimuth')}</dt>
-        <dd className="num">
-          {isRows(az) || isRows(el)
-            ? tr(
-                `${curveValue(az)}°（姿勢プログラム ${programPoints}点）`,
-                `${curveValue(az)}° (attitude program, ${programPoints} points)`,
-              )
-            : tr(`${curveValue(az)}° · 仰角 ${curveValue(el, 90)}°`, `${curveValue(az)}° · elevation ${curveValue(el, 90)}°`)}
-        </dd>
-      </dl>
-
-      {preset && (preset.sources.length > 0 || preset.modelNotes.length > 0) && (
-        <>
-          <h3 className="mb-1 mt-5 text-[12px] font-semibold">{tr('数値の根拠', 'Sources')}</h3>
-          {preset.modelNotes.length > 0 && (
-            <ul className="mb-2 list-disc space-y-0.5 pl-4 text-[11px] leading-relaxed text-ink-2">
-              {preset.modelNotes.map((n) => (
-                <li key={n}>{n}</li>
+        {preset && (preset.sources.length > 0 || preset.modelNotes.length > 0) && (
+          <details className="overview-section">
+            <summary>{tr('数値の根拠', 'Sources')}</summary>
+            {preset.modelNotes.length > 0 && (
+              <ul className="mb-2 list-disc space-y-0.5 pl-4 text-[11px] leading-relaxed text-ink-2">
+                {preset.modelNotes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+            )}
+            <ul className="space-y-0.5 text-[11px] leading-relaxed">
+              {preset.sources.map((src) => (
+                <li key={src.url}>
+                  <a
+                    href={src.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink hover:decoration-ink"
+                  >
+                    {src.label}
+                  </a>
+                </li>
               ))}
             </ul>
-          )}
-          <ul className="space-y-0.5 text-[11px] leading-relaxed">
-            {preset.sources.map((src) => (
-              <li key={src.url}>
-                <a
-                  href={src.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink hover:decoration-ink"
-                >
-                  {src.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+          </details>
+        )}
+      </div>
+      <OptimizeCard config={config} presetId={presetId} onOptimize={onOptimize} />
     </div>
   )
 }
@@ -263,7 +247,8 @@ function OptimizeCard({ config, presetId, onOptimize }: { config: Config; preset
           {tr('この機体で最適化', 'Optimize this vehicle')}
         </button>
       </div>
-      <p className="mt-1 text-[11px] leading-relaxed text-ink-2">
+      <details key={status} open={status !== 'validated' || !kind} className="mt-2 text-[11px] leading-relaxed text-ink-2">
+        <summary className="cursor-pointer">{tr('目的と検証状況', 'Objective and validation')}</summary>
         {kind ? `${goal} ` : ''}
         <span className={status === 'unsolved' || !kind ? 'text-danger' : status === 'validated' ? 'text-[var(--ok)]' : undefined}>
           {expect}
@@ -271,23 +256,29 @@ function OptimizeCard({ config, presetId, onOptimize }: { config: Config; preset
         {status === 'validated' && (
           <> {tr('実機データの確かさを示すものではありません。', 'This does not verify the real vehicle data.')}</>
         )}
-      </p>
+      </details>
     </section>
   )
 }
 
-function SequenceChart({ specs }: { specs: VehicleSpec }) {
+function SequenceChart({ specs, onSelect }: { specs: VehicleSpec; onSelect: (stage: number) => void }) {
   const end = Math.max(...specs.stages.map((s) => s.burnout), 1) * 1.08
   const pct = (t: number) => `${Math.min((t / end) * 100, 100)}%`
   const ticks = niceTicks(end)
   return (
     <div className="rounded-[8px] border border-line px-3 pb-2 pt-3">
-      <div className="space-y-2.5">
+      <div className="space-y-1.5">
         {specs.stages.map((s) => (
           <div key={s.index} className="grid grid-cols-[minmax(0,8rem)_1fr] items-center gap-2">
-            <span className="truncate text-[11px] text-ink-2" title={phaseLabel(specs.presentation, s.index + 1)}>
-              {phaseLabel(specs.presentation, s.index + 1)}
-            </span>
+            <button
+              type="button"
+              onClick={() => onSelect(s.index)}
+              className="flex min-h-6 items-center justify-between gap-1 text-left text-[11px] text-signal cursor-pointer hover:underline"
+              title={tr(`${phaseLabel(specs.presentation, s.index + 1)}の設定`, `Edit ${phaseLabel(specs.presentation, s.index + 1)}`)}
+            >
+              <span className="break-words min-w-0">{phaseLabel(specs.presentation, s.index + 1)}</span>
+              <ChevronRight size={13} className="shrink-0" />
+            </button>
             <div className="relative h-4">
               {/* Stage lifetime */}
               <div
@@ -332,7 +323,7 @@ function SequenceChart({ specs }: { specs: VehicleSpec }) {
         <span className="flex items-center gap-1">
           <span className="inline-block h-2.5 w-px bg-ink" /> {tr('分離', 'Separation')}
         </span>
-        <span>{tr('横軸: 打上げからの秒', 'X axis: seconds after launch')}</span>
+        <span>{tr('時刻 [s]', 'Time [s]')}</span>
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, Pause, Play, RotateCcw, Share2, SkipBack, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight, Columns2, Globe2, LineChart, MapPin, Pause, Play, RotateCcw, Share2, SkipBack, SlidersHorizontal } from 'lucide-react'
 import { PRESET_OPTIONS } from '../config/presets'
 import type { RunStatus } from '../hooks/useSimulation'
 import { cn } from '../lib/cn'
@@ -48,47 +48,49 @@ export function FlightOverview(props: Props) {
         <h1 className="sr-only">
           {props.name} · {tr('飛行シミュレーション', 'Flight simulation')}
         </h1>
-        <div className="relative flex items-center justify-between gap-3 max-sm:pb-6">
-          <div className="min-w-0">
-            <div className="flex items-center gap-3">
-              <div className="min-w-0">
-                <VehiclePicker prominent name={props.name} presetId={props.presetId} onPreset={props.onPreset} onBlank={props.onBlank} />
-              </div>
-              {preset && (
-                <span className="hidden lg:block max-w-[34vw] truncate rounded-md bg-line/60 px-2.5 py-1 text-[12px] font-medium text-ink-2">
-                  {preset.kind}
-                </span>
-              )}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-1">
+            <div className="min-w-0 max-w-full">
+              <VehiclePicker prominent name={props.name} presetId={props.presetId} onPreset={props.onPreset} onBlank={props.onBlank} />
             </div>
-            <div className="max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 flex items-center gap-1.5 text-ink-2 mt-1 text-[12px] sm:text-[13px]">
-              {preset && (
-                <>
-                  <span className="truncate">{preset.site}</span>
-                  <span aria-hidden="true">·</span>
-                </>
-              )}
-
-              <span className="whitespace-nowrap">
-                {track ? tr(`解析区間 ${fmt(track.t0)}–${fmt(track.t1)} s`, `Interval ${fmt(track.t0)}–${fmt(track.t1)} s`) : '—'}
+            {preset && (
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-2 sm:text-[13px]" title={preset.kind}>
+                <MapPin size={14} aria-hidden="true" className="shrink-0" />
+                <span className="truncate">{preset.site}</span>
               </span>
-            </div>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {props.desktop && (
               <Segmented
                 value={layout}
                 onChange={setLayout}
-                className="mr-3 [&_button]:h-9 [&_button]:px-4"
-                options={[
-                  { value: 'split', label: tr('並列表示', 'Split view') },
-                  { value: 'map', label: tr('3D地図', '3D map') },
-                  { value: 'plot', label: tr('時系列', 'Plot') },
-                ]}
+                className="mr-2 [&_button]:h-9 [&_button]:px-3 [&_button]:cursor-pointer"
+                options={(
+                  [
+                    ['split', tr('並列表示', 'Split view'), Columns2],
+                    ['map', tr('3D地図', '3D map'), Globe2],
+                    ['plot', tr('時系列', 'Plot'), LineChart],
+                  ] as const
+                ).map(([value, title, Icon]) => ({
+                  value,
+                  title,
+                  label: (
+                    <>
+                      <Icon size={17} aria-hidden="true" />
+                      <span className="sr-only">{title}</span>
+                    </>
+                  ),
+                }))}
               />
             )}
-            <button className="flight-action" onClick={props.onShare} aria-label={tr('共有リンクをコピー', 'Copy share link')}>
+            <button
+              className="flight-action aspect-square !p-0"
+              title={tr('共有リンクをコピー', 'Copy share link')}
+              onClick={props.onShare}
+              aria-label={tr('共有リンクをコピー', 'Copy share link')}
+            >
               <Share2 size={16} />
-              <span className="max-sm:hidden">{tr('共有', 'Share')}</span>
             </button>
             <button className="flight-action flight-edit" onClick={props.onEdit}>
               <SlidersHorizontal size={16} />

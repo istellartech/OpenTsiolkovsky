@@ -548,3 +548,122 @@ dialog [type='search']:focus-visible {
   color: var(--signal-ink);
   border-radius: 4px;
 }
+
+.vehicle-select {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding-left: 12px;
+  border: 1px solid color-mix(in srgb, var(--signal) 52%, var(--line));
+  background: color-mix(in srgb, var(--signal) 5%, var(--surface));
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.vehicle-select:hover,
+.vehicle-select[aria-expanded='true'] {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 11%, var(--surface));
+}
+.vehicle-select > svg {
+  height: 22px;
+  flex-shrink: 0;
+  color: var(--signal);
+}
+.vehicle-select-arrow {
+  display: grid;
+  place-items: center;
+  color: var(--signal);
+  border-left: 1px solid color-mix(in srgb, var(--signal) 26%, var(--line));
+  width: 34px;
+  flex: none;
+  height: 100%;
+}
+.vehicle-select-large {
+  width: fit-content;
+  min-width: min(188px, 100%);
+  max-width: 100%;
+  font-size: 21px;
+  height: 46px;
+  gap: 14px;
+  letter-spacing: -0.02em;
+}
+.vehicle-select-large > svg {
+  height: 29px;
+}
+.vehicle-select-large .vehicle-select-arrow {
+  width: 42px;
+}
+.overview-section {
+  font-size: 13px;
+}
+.overview-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 500;
+}
+.overview-section > summary::-webkit-details-marker {
+  display: none;
+}
+.overview-section > summary::before {
+  content: '';
+  margin: 0 4px 0 3px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--ink-3);
+  border-bottom: 1.5px solid var(--ink-3);
+  transform: rotate(-45deg);
+}
+.overview-section[open] > summary::before {
+  transform: rotate(45deg);
+}
+.overview-section > summary:hover {
+  color: var(--signal);
+}
+.overview-section[open] {
+  padding-bottom: 12px;
+}
+@media (max-width: 639px) {
+  .vehicle-select {
+    gap: 7px;
+    padding-left: 8px;
+  }
+  .vehicle-select-large {
+    font-size: 17px;
+    height: 40px;
+    min-width: min(150px, 100%);
+  }
+  .vehicle-select-large > svg {
+    height: 23px;
+  }
+  .vehicle-select-large .vehicle-select-arrow {
+    width: 32px;
+  }
+}
+@media (max-width: 350px) {
+  .vehicle-select:not(.vehicle-select-large) {
+    font-size: 13px;
+    gap: 5px;
+    padding-left: 6px;
+  }
+  .vehicle-select-arrow {
+    width: 28px;
+  }
+}
+@media (max-width: 375px) {
+  .vehicle-select:not(.vehicle-select-large) > svg {
+    display: none;
+  }
+}

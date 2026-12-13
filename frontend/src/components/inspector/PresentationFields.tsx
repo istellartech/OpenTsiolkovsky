@@ -42,6 +42,9 @@ export function StructureFields({ config, patch }: { config: Config; patch: Patc
     patch((c) => ({ ...c, presentation: { ...c.presentation, ...values } }))
   return (
     <Group
+      collapsible
+      defaultOpen={false}
+      className="mb-0 py-3 [&>summary]:mb-0 [&>summary]:border-0 [&>summary]:pb-0 [&>summary]:text-[13px] [&>summary]:font-medium [&>summary]:cursor-pointer"
       title={tr('実機の段構成', 'Vehicle structure')}
       note={tr(
         '段数は機種の公称に合わせて指定します。計算区間の追加・削除では変わりません。ブースタを段数に含む機種もあります。',
