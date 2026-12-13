@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownToLine, PanelLeft, Play, SlidersHorizontal, Square, X } from 'lucide-react'
+import { ArrowDownToLine, PanelLeft, Play, RefreshCw, SlidersHorizontal, Square, X } from 'lucide-react'
 import { useOptimization } from '../hooks/useOptimization'
 import { useLatest } from '../hooks/useLatest'
 import { tr, useLang } from '../lib/i18n'
@@ -54,7 +54,7 @@ import { OptTabs } from './optimization/controls'
 
 import { OptimizationEditorContext } from './optimization/editor-context'
 import { ProgressView } from './optimization/ProgressView'
-import { optButton, optPrimary } from './optimization/styles'
+import { optButton, optPrimary, optBody, optFrame } from './optimization/styles'
 import { cn } from '../lib/cn'
 import { caseFile, editCase, newCase, type CaseContext } from '../lib/case'
 import type { OptimizationControls } from '../lib/workspace'
@@ -560,50 +560,38 @@ export function OptimizationWorkspace({
   const resultOpen = view === 'results'
   const paired = desktop && sideBySide && resultOpen
   const rocket = input && isRocketInput(input.problem) ? input.problem : null
-  const actions = (
-    <>
-      <span
-        className={cn(
-          'min-w-0 truncate text-xs',
-          view === 'setup' ? 'block' : 'ml-auto hidden',
-          (!historyOpen || opt.running) && 'sm:block',
-          issues.length ? 'text-danger' : 'text-ink-2',
-        )}
-        role="status"
-      >
-        {issues.length ? (
-          <button type="button" onClick={() => focusIssue(issues[0])} className="min-h-9 underline underline-offset-4">
-            {tr(issues.length + ' 件の入力エラー', issues.length + ' input errors')} →
-          </button>
-        ) : (
-          statusLabels[opt.status]
-        )}
-        {opt.running && opt.progress && ' · ' + opt.progress.iteration}
-      </span>
-      <button
-        type="button"
-        className={cn(
-          opt.running ? optButton : optPrimary,
-          'shrink-0',
-          view === 'setup' ? 'ml-auto min-h-10 px-5' : 'ml-auto sm:ml-1 max-sm:px-2',
-          historyOpen && !opt.running && 'hidden',
-        )}
-        disabled={!opt.running && (!ready || importing)}
-        title={opt.running ? statusLabels[opt.status] : tr('最適化を実行 (⌘/Ctrl+Enter)', 'Run optimization (⌘/Ctrl+Enter)')}
-        onClick={() => (opt.running ? opt.cancel() : run())}
-      >
-        {opt.running ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
-        {opt.running ? (
-          tr('中断', 'Cancel')
-        ) : (
-          <>
-            <span className={view === 'setup' ? '' : 'max-sm:hidden'}>{tr('最適化を実行', 'Run optimization')}</span>
-            <span className={view === 'setup' ? 'hidden' : 'sm:hidden'}>{tr('実行', 'Run')}</span>
-          </>
-        )}
-      </button>
-    </>
-  )
+  const actions =
+    historyOpen && !opt.running ? (
+      <>
+        <span className="truncate text-xs text-ink-2">{tr('このブラウザに自動保存', 'Saved in this browser')}</span>
+        <button type="button" className={cn(optPrimary, 'ml-auto min-h-10 shrink-0 px-5')} onClick={() => setView('setup')}>
+          {tr('条件設定に戻る', 'Back to setup')}
+        </button>
+      </>
+    ) : (
+      <>
+        <span className={cn('min-w-0 truncate text-xs', issues.length ? 'text-danger' : 'text-ink-2')} role="status">
+          {issues.length ? (
+            <button type="button" onClick={() => focusIssue(issues[0])} className="min-h-9 underline underline-offset-4">
+              {tr(issues.length + ' 件の入力エラー', issues.length + ' input errors')} →
+            </button>
+          ) : (
+            statusLabels[opt.status]
+          )}
+          {opt.running && opt.progress && ' · ' + opt.progress.iteration}
+        </span>
+        <button
+          type="button"
+          className={cn(opt.running ? optButton : optPrimary, 'ml-auto min-h-10 shrink-0 px-5')}
+          disabled={!opt.running && (!ready || importing)}
+          title={opt.running ? statusLabels[opt.status] : tr('最適化を実行 (⌘/Ctrl+Enter)', 'Run optimization (⌘/Ctrl+Enter)')}
+          onClick={() => (opt.running ? opt.cancel() : run())}
+        >
+          {opt.running ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
+          {opt.running ? tr('中断', 'Cancel') : tr('最適化を実行', 'Run optimization')}
+        </button>
+      </>
+    )
   return (
     <section
       aria-label={tr('軌道最適化', 'Trajectory optimization')}
@@ -626,6 +614,59 @@ export function OptimizationWorkspace({
       }}
       className="flex h-full min-h-0 flex-col bg-bg text-ink"
     >
+      <div className="shrink-0 border-b border-line bg-surface">
+        <div className={cn(optFrame, 'flex min-h-[52px] items-center gap-2 py-1.5 max-sm:px-2')}>
+          <OptTabs
+            label={tr('最適化の作業', 'Optimization workspace')}
+            className="min-w-0 rounded-lg bg-surface-2 p-1 [&_button]:min-w-16 [&_button]:max-sm:px-2"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'setup', label: tr('条件設定', 'Setup') },
+              {
+                value: 'results',
+                label: opt.running ? tr('計算中', 'Progress') : tr('結果', 'Results'),
+                disabled: !latest && !opt.running && !resultOpen,
+              },
+              { value: 'history', label: tr('履歴', 'History') },
+            ]}
+          />
+          {desktop && resultOpen && (
+            <button
+              type="button"
+              aria-pressed={paired}
+              onClick={() => setSideBySide((v) => !v)}
+              className={cn(optButton, 'ml-auto', paired && 'border-signal text-signal')}
+            >
+              <PanelLeft className="size-4" />
+              {tr('設定を並べる', 'Show settings')}
+            </button>
+          )}
+          {(view === 'setup' || paired) && rocket && section === 'mission' && (
+            <button
+              type="button"
+              className={cn(optButton, 'shrink-0 text-ink-2 max-sm:px-2', !paired && 'ml-auto')}
+              onClick={() => onSection('numerics')}
+              aria-label={tr('その他の設定', 'More settings')}
+            >
+              <SlidersHorizontal className="size-4" />
+              <span className="max-[380px]:sr-only">{tr('その他の設定', 'More settings')}</span>
+            </button>
+          )}
+          {historyOpen && (
+            <button
+              type="button"
+              className={cn(optButton, 'ml-auto shrink-0 max-sm:px-2')}
+              disabled={historyLoading}
+              onClick={() => void refreshHistory()}
+              aria-label={tr('一覧を再読込', 'Refresh list')}
+            >
+              <RefreshCw className={cn('size-4', historyLoading && 'animate-spin')} />
+              <span className="max-[380px]:sr-only">{tr('一覧を再読込', 'Refresh list')}</span>
+            </button>
+          )}
+        </div>
+      </div>
       {opt.error ? (
         <p
           role="alert"
@@ -668,48 +709,6 @@ export function OptimizationWorkspace({
           </button>
         </div>
       ) : null}
-      <div className="shrink-0 border-b border-line bg-surface">
-        <div className={cn('flex items-center gap-2 px-2 py-1.5 sm:px-5', view === 'setup' && 'mx-auto max-w-[880px] sm:px-6')}>
-          <OptTabs
-            label={tr('最適化の作業', 'Optimization workspace')}
-            className="min-w-0 rounded-lg bg-surface-2 p-1 [&_button]:max-sm:px-2"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: 'setup', label: tr('条件設定', 'Setup') },
-              {
-                value: 'results',
-                label: opt.running ? tr('計算中', 'Progress') : tr('結果', 'Results'),
-                disabled: !latest && !opt.running && !resultOpen,
-              },
-              { value: 'history', label: tr('履歴', 'History') },
-            ]}
-          />
-          {desktop && resultOpen && (
-            <button
-              type="button"
-              aria-pressed={paired}
-              onClick={() => setSideBySide((v) => !v)}
-              className={cn(optButton, paired && 'border-signal text-signal')}
-            >
-              <PanelLeft className="size-4" />
-              {tr('設定を並べる', 'Show settings')}
-            </button>
-          )}
-          {(view === 'setup' || paired) && rocket && section === 'mission' && (
-            <button
-              type="button"
-              className={cn(optButton, 'ml-auto shrink-0 text-ink-2 max-sm:px-2')}
-              onClick={() => onSection('numerics')}
-              aria-label={tr('その他の設定', 'More settings')}
-            >
-              <SlidersHorizontal className="size-4" />
-              <span className="max-[380px]:sr-only">{tr('その他の設定', 'More settings')}</span>
-            </button>
-          )}
-          {view !== 'setup' && actions}
-        </div>
-      </div>
       <div className="flex min-h-0 flex-1">
         <aside
           ref={editor}
@@ -718,9 +717,9 @@ export function OptimizationWorkspace({
             paired ? 'w-[400px] shrink-0 border-r border-line' : view === 'setup' ? 'w-full' : 'hidden',
           )}
         >
-          <div className={cn('mx-auto space-y-4 px-3 pb-5 @min-[600px]:px-6', section === 'mission' ? 'max-w-[880px]' : 'max-w-[1040px]')}>
+          <div className={cn(optFrame, 'space-y-4 pb-5', paired && 'px-3 sm:px-3')}>
             {section !== 'mission' && <SetupNav section={section} onSection={onSection} />}
-            <div className={cn('min-w-0 space-y-4', section === 'mission' && 'pt-4 @min-[600px]:pt-6')}>
+            <div className={cn('min-w-0 space-y-4', section === 'mission' && 'pt-3 sm:pt-5')}>
               {issues.length ? (
                 <section className="rounded-[8px] border border-danger/25 bg-danger/5 p-3" aria-label={tr('入力の問題', 'Input issues')}>
                   <p className="text-[12px] font-medium text-danger">
@@ -902,68 +901,63 @@ export function OptimizationWorkspace({
             }
           />
         </main>
-        {historyOpen && (
-          <main className="scroll-quiet min-w-0 flex-1 overflow-y-auto p-3 sm:p-5">
-            <div className="mx-auto max-w-[1140px]">
-              <OptimizationHistory
-                runs={history}
-                loading={historyLoading}
-                active={latest?.id}
-                hasResult={!!latest}
-                running={opt.running}
-                onRefresh={refreshHistory}
-                onOpen={(id) =>
-                  historyAction(async () => {
-                    const record = await loadOptimizationRun(id)
-                    savedIds.current.add(record.id)
-                    setSaved((old) => ({ ...old, [record.id]: 'saved' }))
-                    opt.adopt(record)
-                    setResultTab('charts')
-                    showResults()
-                  })
-                }
-                onCompare={(id) =>
-                  historyAction(async () => {
-                    const record = await loadOptimizationRun(id)
-                    savedIds.current.add(record.id)
-                    setSaved((old) => ({ ...old, [record.id]: 'saved' }))
-                    opt.adopt(record, true)
-                    setResultTab('compare')
-                    showResults()
-                  })
-                }
-                onEdit={(id) =>
-                  historyAction(async () => {
-                    const record = await loadOptimizationRun(id)
-                    editInput(record.result.input, record.context)
-                  })
-                }
-                onArchive={(id, value) =>
-                  historyAction(async () => {
-                    await archiveOptimizationRun(id, value)
-                    setHistory((old) => old.map((info) => (info.id === id ? { ...info, archived: value } : info)))
-                  })
-                }
-                onExport={(id) =>
-                  historyAction(async () => {
-                    const record = await loadOptimizationRun(id)
-                    saveFile(
-                      `${fileBase(record.label)}_result.otcase.json`,
-                      caseFile('optimize', record.context ?? newCase(record.label), record.result),
-                      'application/json',
-                    )
-                  })
-                }
-              />
-            </div>
-          </main>
-        )}
+        <main className={cn('scroll-quiet min-w-0 flex-1 overflow-y-auto', !historyOpen && 'hidden')}>
+          <div className={optBody}>
+            <OptimizationHistory
+              runs={history}
+              loading={historyLoading}
+              active={latest?.id}
+              hasResult={!!latest}
+              running={opt.running}
+              onOpen={(id) =>
+                historyAction(async () => {
+                  const record = await loadOptimizationRun(id)
+                  savedIds.current.add(record.id)
+                  setSaved((old) => ({ ...old, [record.id]: 'saved' }))
+                  opt.adopt(record)
+                  setResultTab('charts')
+                  showResults()
+                })
+              }
+              onCompare={(id) =>
+                historyAction(async () => {
+                  const record = await loadOptimizationRun(id)
+                  savedIds.current.add(record.id)
+                  setSaved((old) => ({ ...old, [record.id]: 'saved' }))
+                  opt.adopt(record, true)
+                  setResultTab('compare')
+                  showResults()
+                })
+              }
+              onEdit={(id) =>
+                historyAction(async () => {
+                  const record = await loadOptimizationRun(id)
+                  editInput(record.result.input, record.context)
+                })
+              }
+              onArchive={(id, value) =>
+                historyAction(async () => {
+                  await archiveOptimizationRun(id, value)
+                  setHistory((old) => old.map((info) => (info.id === id ? { ...info, archived: value } : info)))
+                })
+              }
+              onExport={(id) =>
+                historyAction(async () => {
+                  const record = await loadOptimizationRun(id)
+                  saveFile(
+                    `${fileBase(record.label)}_result.otcase.json`,
+                    caseFile('optimize', record.context ?? newCase(record.label), record.result),
+                    'application/json',
+                  )
+                })
+              }
+            />
+          </div>
+        </main>
       </div>
-      {view === 'setup' && (
-        <div className="shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
-          <div className="mx-auto flex max-w-[880px] items-center gap-2 px-3 py-2 sm:px-6 sm:py-3">{actions}</div>
-        </div>
-      )}
+      <div className="shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+        <div className={cn(optFrame, 'flex items-center gap-2 py-2 sm:py-3')}>{actions}</div>
+      </div>
     </section>
   )
 }

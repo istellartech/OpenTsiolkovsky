@@ -198,3 +198,33 @@ export function OptTabs<T extends string>({
     </div>
   )
 }
+
+export function RunBadges({ converged, validation }: { converged: boolean; validation?: string }) {
+  return (
+    <>
+      <Badge ok={converged} label={converged ? tr('収束', 'Converged') : tr('未収束', 'Not converged')} />
+      <Badge
+        ok={validation === 'passed'}
+        label={
+          validation === 'passed'
+            ? tr('独立検証 合格', 'Check passed')
+            : validation && validation !== 'not_evaluated'
+              ? tr('独立検証 不合格', 'Check failed')
+              : tr('独立検証 未実施', 'Not checked')
+        }
+      />
+    </>
+  )
+}
+function Badge({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <span
+      className={cn(
+        'shrink-0 rounded-full border bg-surface px-1.5 py-px',
+        ok ? 'border-[var(--ok)]/40 text-[var(--ok)]' : 'border-danger/40 text-danger',
+      )}
+    >
+      {label}
+    </span>
+  )
+}

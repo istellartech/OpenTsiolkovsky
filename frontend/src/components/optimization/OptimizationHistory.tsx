@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { Archive, ArrowDownToLine, Copy, RefreshCw, RotateCcw, SplitSquareHorizontal } from 'lucide-react'
+import { MoreHorizontal, Pencil, SplitSquareHorizontal } from 'lucide-react'
 import type { SavedRunInfo } from '../../lib/optimization-storage'
 import { tr } from '../../lib/i18n'
-import { optButton, optInput } from './styles'
+import { Menu } from '../Header'
+import { fmt } from '../../lib/format'
+import { RunBadges } from './controls'
+import { optAccent, optButton, optInput } from './styles'
 
 export function OptimizationHistory({
   runs,
@@ -15,7 +18,6 @@ export function OptimizationHistory({
   onEdit,
   onArchive,
   onExport,
-  onRefresh,
 }: {
   runs: SavedRunInfo[]
   loading: boolean
@@ -27,7 +29,6 @@ export function OptimizationHistory({
   onEdit: (id: string) => Promise<void>
   onArchive: (id: string, value: boolean) => Promise<void>
   onExport: (id: string) => Promise<void>
-  onRefresh: () => Promise<void>
 }) {
   const [search, setSearch] = useState(''),
     [archived, setArchived] = useState(false),
@@ -45,31 +46,21 @@ export function OptimizationHistory({
   }
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-[16px] font-semibold">{tr('保存した実行', 'Saved runs')}</h3>
-          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink-2">
-            {tr(
-              'このブラウザに自動保存されます。共有やバックアップには「ケース保存」を使います。',
-              'Saved in this browser. Export a case to share or back up a run.',
-            )}
-          </p>
+      <section className="space-y-3 rounded-[9px] border border-line bg-surface p-3 sm:px-4">
+        <h3 className="text-base font-semibold">
+          {tr('保存した実行', 'Saved runs')} <span className="num ml-1 text-sm text-ink-3">{visible.length}</span>
+        </h3>
+        <div className="grid gap-x-4 gap-y-1 sm:grid-cols-[1fr_auto]">
+          <label className="block text-xs text-ink-2">
+            {tr('ケース名・実行IDで検索', 'Search case name or run ID')}
+            <input className={`${optInput} mt-1`} type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <label className="flex min-h-9 items-center gap-2 self-end text-[12px] text-ink-2">
+            <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} className="accent-[var(--signal)]" />
+            {tr('アーカイブを表示', 'Show archived')}
+          </label>
         </div>
-        <button type="button" className={optButton} onClick={() => void act('refresh', onRefresh)} disabled={loading || busy !== null}>
-          <RefreshCw className="h-3.5 w-3.5" />
-          {tr('一覧を再読込', 'Refresh list')}
-        </button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-        <label className="block text-[11px] text-ink-2">
-          {tr('ケース名・実行IDで検索', 'Search case name or run ID')}
-          <input className={`${optInput} mt-1`} value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-        <label className="flex min-h-9 items-center gap-2 self-end text-[12px] text-ink-2">
-          <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} className="accent-[var(--signal)]" />
-          {tr('アーカイブを表示', 'Show archived')}
-        </label>
-      </div>
+      </section>
       {loading ? (
         <p role="status" className="py-8 text-center text-[12px] text-ink-3">
           {tr('保存した実行を読み込み中…', 'Loading saved runs…')}
@@ -88,79 +79,87 @@ export function OptimizationHistory({
       ) : (
         <ol className="space-y-3">
           {visible.map((run) => (
-            <li key={run.id} className={`rounded-[9px] border bg-surface p-4 ${active === run.id ? 'border-signal/50' : 'border-line'}`}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h4 className="break-words text-[13px] font-semibold">{run.label}</h4>
-                  {run.context ? (
-                    <p className="num mt-1 text-[10px] text-ink-3">
-                      {run.context.id.slice(0, 6)} · r{run.context.revision}
-                    </p>
-                  ) : null}
-                  <p className="mt-1 text-[11px] text-ink-3">
-                    {new Date(run.createdAt).toLocaleString()} · {run.problemKind} ·{' '}
-                    {run.origin === 'import' ? tr('JSONから読込', 'Imported JSON') : tr('ブラウザで実行', 'Browser solve')}
-                  </p>
-                  <p className="mt-2 text-[11px] text-ink-2">
-                    {tr('求解', 'Solve')}: {run.converged ? tr('収束', 'Converged') : tr('未収束', 'Not converged')} ·{' '}
-                    {tr('数値検証', 'Validation')}:{' '}
-                    {run.validation === 'passed'
-                      ? tr('許容差内', 'Within tolerance')
-                      : run.validation === 'failed'
-                        ? tr('不合格', 'Failed')
-                        : tr('未評価', 'Not evaluated')}
-                  </p>
+            <li
+              key={run.id}
+              className={`grid items-center gap-3 rounded-[9px] border bg-surface p-3 sm:px-4 lg:grid-cols-[minmax(0,1fr)_auto] ${active === run.id ? 'border-signal/50' : 'border-line'}`}
+            >
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1">
+                <div className="contents">
+                  <h4 className="break-words text-[15px] font-semibold">{run.label}</h4>
+                  <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3">
+                    <RunBadges converged={run.converged} validation={run.validation} />
+                    <span>{new Date(run.createdAt).toLocaleString()}</span>
+                    {active === run.id && <span className="font-medium text-signal">{tr('表示中', 'Current')}</span>}
+                    {run.context && (
+                      <span className="num">
+                        {run.context.id.slice(0, 6)} · r{run.context.revision}
+                      </span>
+                    )}
+                    {run.origin === 'import' && <span>{tr('読込済み', 'Imported')}</span>}
+                  </div>
                 </div>
-                <span className="num text-[16px]">
-                  {run.payloadKg === null ? '—' : run.payloadKg.toLocaleString(undefined, { maximumFractionDigits: 4 })}{' '}
-                  {run.payloadKg === null ? '' : <span className="text-[11px] text-ink-3">kg</span>}
-                </span>
+                {run.payloadKg !== null && (
+                  <span className="num col-start-2 row-start-1 text-[15px] font-semibold" title={run.payloadKg + ' kg'}>
+                    {fmt(run.payloadKg, run.problemKind === 'multi_stage' ? 1 : 2)}{' '}
+                    <span className="text-[11px] font-normal text-ink-3">kg</span>
+                  </span>
+                )}
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" className={optButton} disabled={busy !== null} onClick={() => void act(run.id, () => onOpen(run.id))}>
-                  {busy === run.id ? tr('処理中…', 'Working…') : tr('結果を表示', 'Open result')}
-                </button>
+              <div className="flex flex-wrap items-center gap-1.5 max-lg:border-t max-lg:border-line max-lg:pt-3 max-sm:[&_button]:px-2">
                 <button
                   type="button"
-                  className={optButton}
-                  disabled={!hasResult || active === run.id || busy !== null}
-                  onClick={() => void act(run.id, () => onCompare(run.id))}
+                  className={optAccent}
+                  disabled={running || busy !== null}
+                  onClick={() => void act(run.id, () => onOpen(run.id))}
                 >
-                  <SplitSquareHorizontal className="h-3.5 w-3.5" />
-                  {tr('比較対象にする', 'Use as reference')}
+                  {busy === run.id ? tr('処理中…', 'Working…') : tr('結果を表示', 'Open result')}
                 </button>
+                {hasResult && (
+                  <button
+                    type="button"
+                    className={optButton}
+                    disabled={running || busy !== null || active === run.id}
+                    onClick={() => void act(run.id, () => onCompare(run.id))}
+                    aria-label={tr('比較対象にする', 'Use as reference')}
+                  >
+                    <SplitSquareHorizontal className="size-3.5 max-sm:hidden" />
+                    {tr('比較', 'Compare')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={optButton}
                   disabled={running || busy !== null}
                   onClick={() => void act(run.id, () => onEdit(run.id))}
                 >
-                  <Copy className="h-3.5 w-3.5" />
-                  {tr('入力を編集', 'Edit inputs')}
+                  <Pencil className="size-3.5 max-sm:hidden" />
+                  <span className="max-sm:hidden">{tr('入力を編集', 'Edit inputs')}</span>
+                  <span className="sm:hidden">{tr('編集', 'Edit')}</span>
                 </button>
-                <button
-                  type="button"
-                  className={optButton}
-                  disabled={busy !== null}
-                  onClick={() => void act(run.id, () => onExport(run.id))}
-                >
-                  <ArrowDownToLine className="h-3.5 w-3.5" />
-                  {tr('ケース保存', 'Save case')}
-                </button>
-                <button
-                  type="button"
-                  className={`${optButton} ml-auto`}
-                  disabled={busy !== null}
-                  onClick={() => void act(run.id, () => onArchive(run.id, !archived))}
-                  aria-label={
-                    archived
-                      ? tr(`${run.label}をアーカイブから戻す`, `Restore ${run.label} from archive`)
-                      : tr(`${run.label}をアーカイブ`, `Archive ${run.label}`)
-                  }
-                >
-                  {archived ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
-                  {archived ? tr('戻す', 'Restore') : tr('アーカイブ', 'Archive')}
-                </button>
+                <div className="ml-auto">
+                  <Menu
+                    align="right"
+                    trigger={(toggle) => (
+                      <button
+                        type="button"
+                        className={optButton}
+                        aria-label={tr('その他の操作', 'More actions') + ' · ' + run.label}
+                        aria-haspopup="menu"
+                        disabled={busy !== null}
+                        onClick={toggle}
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </button>
+                    )}
+                    items={[
+                      { label: tr('ケース保存', 'Save case'), onSelect: () => void act(run.id, () => onExport(run.id)) },
+                      {
+                        label: archived ? tr('アーカイブから戻す', 'Restore from archive') : tr('アーカイブ', 'Archive'),
+                        onSelect: () => void act(run.id, () => onArchive(run.id, !archived)),
+                      },
+                    ]}
+                  />
+                </div>
               </div>
             </li>
           ))}

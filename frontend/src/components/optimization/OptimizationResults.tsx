@@ -12,8 +12,8 @@ import { phaseLabel } from '../../lib/optimization-vehicle'
 import type { ConstraintView } from '../../lib/optimization-constraints'
 import { pointOnPath } from '../../lib/globe-path'
 import { SequenceTimeline } from './SequenceTimeline'
-import { OptGroup, OptTabs } from './controls'
-import { optButton, optInput, optPrimary } from './styles'
+import { OptGroup, OptTabs, RunBadges } from './controls'
+import { optButton, optInput, optPrimary, optAccent, optBody, optFrame } from './styles'
 import { Menu } from '../Header'
 import { ConstraintReport, LimitingConstraints, useConstraintViews } from './ConstraintReport'
 import { ResultCharts } from './ResultCharts'
@@ -117,8 +117,8 @@ export function OptimizationResults({
   }, [active, player])
   if (progress || !result)
     return (
-      <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-        <div className="mx-auto max-w-[1140px]">
+      <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
+        <div className={optBody}>
           {progress ?? (
             <div className="py-12 text-center">
               <p className="mb-4 text-sm text-ink-2">
@@ -196,7 +196,13 @@ export function OptimizationResults({
         ]}
       />
       {showCase && run.context ? <CaseDetails context={run.context} onClose={() => setShowCase(false)} /> : null}
-      <div className={cn('flex min-h-0 flex-1 flex-col gap-2 p-3', fills ? 'overflow-hidden' : 'scroll-quiet overflow-y-auto')}>
+      <div
+        className={cn(
+          optBody,
+          'flex min-h-0 flex-1 flex-col gap-3 @max-[780px]:px-3',
+          fills ? 'max-w-none overflow-hidden py-3 sm:py-3' : 'scroll-quiet overflow-y-auto',
+        )}
+      >
         <Verdict
           result={result}
           run={run}
@@ -285,8 +291,10 @@ function ResultTabBar({
   options: { value: ResultTab; label: string; disabled?: boolean }[]
 }) {
   return (
-    <div className="shrink-0 border-b border-line bg-surface px-1.5 @max-[510px]:[&_button]:px-1.5 @max-[510px]:[&_button]:text-[11px]">
-      <OptTabs value={value} onChange={onChange} options={options} label={tr('結果の表示', 'Result views')} variant="underline" />
+    <div className="shrink-0 border-b border-line bg-surface @max-[510px]:[&_button]:px-1.5 @max-[510px]:[&_button]:text-[11px]">
+      <div className={cn(optFrame, 'px-1.5 sm:px-3.5 @max-[780px]:px-1.5')}>
+        <OptTabs value={value} onChange={onChange} options={options} label={tr('結果の表示', 'Result views')} variant="underline" />
+      </div>
     </div>
   )
 }
@@ -412,7 +420,7 @@ function Verdict({
   return (
     <section
       className={cn(
-        'shrink-0 rounded-[10px] border px-3 py-2',
+        'shrink-0 rounded-[9px] border px-3 py-3 sm:px-4',
         ok ? 'border-[var(--ok)]/35 bg-[var(--ok)]/5' : 'border-danger/30 bg-danger/5',
       )}
     >
@@ -420,19 +428,9 @@ function Verdict({
         <div className="flex min-w-[min(100%,16rem)] flex-1 items-center gap-2">
           {ok ? <CircleCheck className="h-5 w-5 shrink-0 text-[var(--ok)]" /> : <CircleAlert className="h-5 w-5 shrink-0 text-danger" />}
           <div className="min-w-0">
-            <h3 className="text-balance break-words text-[15px] font-semibold leading-snug">{headline}</h3>
+            <h3 className="text-balance break-words text-[16px] font-semibold leading-snug">{headline}</h3>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-3">
-              <Badge ok={result.converged} label={result.converged ? tr('収束', 'Converged') : tr('未収束', 'Not converged')} />
-              <Badge
-                ok={v?.status === 'passed'}
-                label={
-                  v?.status === 'passed'
-                    ? tr('独立検証 合格', 'Check passed')
-                    : v
-                      ? tr('独立検証 不合格', 'Check failed')
-                      : tr('独立検証 未実施', 'Not checked')
-                }
-              />
+              <RunBadges converged={result.converged} validation={v?.status} />
               <span className="min-w-0 truncate">
                 {run.label} · {new Date(run.createdAt).toLocaleString()}
                 {run.origin === 'import' ? tr(' · 読み込んだ結果（再計算なし）', ' · imported, not re-solved') : ''}
@@ -450,7 +448,7 @@ function Verdict({
           {onSimulate ? (
             <button
               type="button"
-              className={optButton}
+              className={optAccent}
               onClick={() => onSimulate(result)}
               title={tr(
                 '最適解の姿勢・燃焼時刻・ペイロードを設定した機体を詳細分析で開きます（風・分散の評価に使えます）。',
@@ -507,19 +505,6 @@ function Verdict({
     </section>
   )
 }
-function Badge({ ok, label }: { ok: boolean; label: string }) {
-  return (
-    <span
-      className={cn(
-        'shrink-0 rounded-full border bg-surface px-1.5 py-px',
-        ok ? 'border-[var(--ok)]/40 text-[var(--ok)]' : 'border-danger/40 text-danger',
-      )}
-    >
-      {label}
-    </span>
-  )
-}
-
 function MassLedger({ m }: { m: MultiStageValidation }) {
   const eventLabels = {
     separate_stage: tr('段分離', 'Stage separation'),

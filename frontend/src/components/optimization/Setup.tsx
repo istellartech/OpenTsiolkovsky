@@ -4,7 +4,7 @@ import { tr } from '../../lib/i18n'
 import { fmtMax } from '../../lib/format'
 import { phaseViews, type EditorSection, type MultiStageInput, type SingleStageInput } from '../../lib/optimization-input'
 import { vehicleMetrics } from '../../lib/optimization-vehicle'
-import { optButton } from './styles'
+import { optAccent, optButton } from './styles'
 
 export function SetupNav({ section, onSection }: { section: EditorSection; onSection: (s: EditorSection) => void }) {
   const pages = [
@@ -121,10 +121,7 @@ export function MissionLinks({
           )}
           <button
             type="button"
-            className={cn(
-              optButton,
-              'col-start-2 row-start-1 row-span-2 min-h-9 min-w-28 border-signal/50 bg-signal/10 font-semibold text-signal hover:border-signal hover:bg-signal/15 active:bg-signal/20 pointer-coarse:min-h-11 @min-[680px]:col-start-4 @min-[680px]:row-span-1',
-            )}
+            className={cn(optAccent, 'col-start-2 row-start-1 row-span-2 min-w-28 @min-[680px]:col-start-4 @min-[680px]:row-span-1')}
             onClick={() => onSection(id)}
           >
             <Pencil className="size-3.5" aria-hidden />
