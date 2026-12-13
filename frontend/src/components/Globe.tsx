@@ -17,11 +17,14 @@ import {
   NearFarScalar,
   PerspectiveFrustum,
   PolylineDashMaterialProperty,
+  Rectangle,
   ScreenSpaceEventType,
+  SingleTileImageryProvider,
   TileMapServiceImageryProvider,
   UrlTemplateImageryProvider,
   VerticalOrigin,
   Viewer,
+  WebMercatorProjection,
   buildModuleUrl,
 } from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
@@ -104,6 +107,45 @@ function palette() {
   }
 }
 
+// Web Mercator ends at ±85.05°. Blend the last strip into matching ocean
+// and ice colours so the full-colour Natural Earth layer doesn't show through.
+function polarCap(north: boolean, color: string, tint?: string) {
+  const limit = CesiumMath.toDegrees(WebMercatorProjection.MaximumLatitude)
+  // Keep the transition narrow near the Ross Ice Shelf.
+  const edge = limit - (north ? 1.2 : 0.35)
+  const strip = document.createElement('canvas')
+  strip.width = 1
+  strip.height = 256
+  const ctx = strip.getContext('2d')!
+  const fade = ctx.createLinearGradient(0, north ? strip.height : 0, 0, north ? 0 : strip.height)
+  fade.addColorStop(0, color + '00')
+  fade.addColorStop((limit - edge - 0.05) / (90 - edge), color)
+  // Let Natural Earth relief show through inside the terrain and satellite caps.
+  if (tint) fade.addColorStop(0.5, tint)
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, strip.width, strip.height)
+  return new SingleTileImageryProvider({
+    url: strip.toDataURL(),
+    tileWidth: strip.width,
+    tileHeight: strip.height,
+    rectangle: Rectangle.fromDegrees(-180, north ? edge : -90, 180, north ? 90 : -edge),
+  })
+}
+
+class BasemapProvider extends UrlTemplateImageryProvider {
+  onFirstTile?: () => void
+
+  override requestImage(...args: Parameters<UrlTemplateImageryProvider['requestImage']>) {
+    const image = super.requestImage(...args)
+    if (!this.onFirstTile) return image
+    return image?.then((tile) => {
+      this.onFirstTile?.()
+      this.onFirstTile = undefined
+      return tile
+    })
+  }
+}
+
 function setBasemap(viewer: Viewer, basemap: Basemap, theme: Theme) {
   // Keep layer 0 (offline Natural Earth fallback), replace the rest.
   while (viewer.imageryLayers.length > 1) viewer.imageryLayers.remove(viewer.imageryLayers.get(1), true)
@@ -111,13 +153,24 @@ function setBasemap(viewer: Viewer, basemap: Basemap, theme: Theme) {
   for (const l of spec.layers) {
     // The plain map has a matching dark canvas.
     const path = theme === 'dark' ? l.path.replace('Light_Gray', 'Dark_Gray') : l.path
-    viewer.imageryLayers.addImageryProvider(
-      new UrlTemplateImageryProvider({
-        url: `${ESRI}/${path}/MapServer/tile/{z}/{y}/{x}`,
-        maximumLevel: l.max,
-        credit: spec.credit,
-      }),
-    )
+    const provider = new BasemapProvider({
+      url: `${ESRI}/${path}/MapServer/tile/{z}/{y}/{x}`,
+      maximumLevel: l.max,
+      credit: spec.credit,
+    })
+    const layer = viewer.imageryLayers.addImageryProvider(provider)
+    // Leave the offline globe intact if the online map never loads.
+    if (l !== spec.layers[0]) continue
+    provider.onFirstTile = () => {
+      if (viewer.isDestroyed() || layer.isDestroyed()) return
+      const [ocean, ice, oceanTint, iceTint] = {
+        map: theme === 'dark' ? ['#232227', '#3f3f41'] : ['#d0cfd4', '#efefef'],
+        terrain: ['#85dcd8', '#ffffff', '#a0fff0c0', '#ffffffdc'],
+        satellite: ['#104f61', '#f5f8fe', '#003d429c', '#ffffffc0'],
+      }[basemap]
+      viewer.imageryLayers.addImageryProvider(polarCap(true, ocean, oceanTint))
+      viewer.imageryLayers.addImageryProvider(polarCap(false, ice, iceTint))
+    }
   }
 }
 
