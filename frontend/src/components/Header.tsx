@@ -47,22 +47,8 @@ export function Header(props: {
   const source = context?.history[context.history.length - 1]
   return (
     <header className="relative z-30 flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 sm:px-5 lg:gap-5 lg:px-7 max-lg:flex-wrap max-lg:gap-y-0">
-      <div className="flex h-14 shrink-0 items-center gap-2 max-lg:h-12">
-        <svg viewBox="0 0 32 28" width="30" height="27" fill="none" aria-hidden="true">
-          <path d="M2 24H30M5 26V2" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M5 24Q13 4 29 4" stroke="var(--signal)" strokeWidth="2.6" />
-          <path d="M21 5V24" stroke="currentColor" strokeDasharray="2 2" />
-          <circle cx="21" cy="5.4" r="2.5" fill="var(--signal)" />
-        </svg>
-        <span
-          className={cn(
-            'font-semibold text-[17px] tracking-[-.045em]',
-            props.workspace !== 'overview' && 'max-xl:hidden',
-            'max-[360px]:hidden',
-          )}
-        >
-          OpenTsiolkovsky
-        </span>
+      <div className="flex h-14 shrink-0 items-center max-lg:h-12">
+        <div role="img" aria-label="OpenTsiolkovsky" className={cn('brand-logo', props.workspace !== 'overview' && 'brand-compact')} />
       </div>
       <WorkspaceSwitch value={props.workspace} onChange={props.onWorkspace} optimizing={!!opt?.running} />
       {props.workspace === 'overview' ? (

@@ -667,3 +667,39 @@ dialog [type='search']:focus-visible {
     display: none;
   }
 }
+
+/* Frame the README artwork without its transparent margins. */
+.brand-logo {
+  --logo: url('../../docs/OpenTsiolkovsky_Logo_small.png') center / 106% auto no-repeat;
+  width: 166px;
+  height: 36px;
+  background: var(--logo);
+}
+
+/* Keep the globe in colour and lift only the lettering on dark surfaces. */
+.brand-logo::after {
+  content: '';
+  display: block;
+  height: 100%;
+  mask: var(--logo);
+  clip-path: inset(18% 0 0 24%);
+  background: light-dark(transparent, #e4efff);
+}
+
+@media (width < 640px) {
+  .brand-logo {
+    width: 138px;
+    height: 30px;
+  }
+}
+
+@media (width < 1280px) {
+  .brand-compact {
+    width: 32px;
+    height: 32px;
+    --logo: url('/favicon.svg') center / contain no-repeat;
+  }
+  .brand-compact::after {
+    display: none;
+  }
+}
