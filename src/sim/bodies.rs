@@ -1,6 +1,6 @@
 //! Spent stages and jettisoned bodies, flown from release to the ground
 
-use super::events::{ImpactPoint, impact_point};
+use super::events::ImpactPoint;
 use super::sample::Sample;
 use super::{FALL_MAX_DURATION_S, Release, Simulator};
 use crate::config::FreeFlight;
@@ -90,7 +90,7 @@ impl Simulator {
         sim.state.mass = release.mass;
         sim.run();
 
-        body.impact = impact_point(&sim.trajectory);
+        body.impact = super::detected_impact(&sim.events, &sim.trajectory);
         body.trajectory = std::mem::take(&mut sim.trajectory);
         body
     }

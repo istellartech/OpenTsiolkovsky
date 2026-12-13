@@ -223,12 +223,16 @@ pub struct RunOptions {
 
 /// Fly the vehicle (and its spent stages and jettisoned bodies)
 pub fn run(input: &ConfigInput, options: &RunOptions) -> Result<Value, AgentError> {
-    let loaded = input.load()?;
+    run_loaded(&input.load()?, options)
+}
+
+/// Run an already validated configuration, keeping its display metadata available.
+pub fn run_loaded(loaded: &Loaded, options: &RunOptions) -> Result<Value, AgentError> {
     let flight = simulate(&loaded.vehicle);
     let summary = Summary::new(&loaded.vehicle, &flight).ok_or_else(|| {
         AgentError::new(ErrorKind::Simulation, "the simulation produced no samples")
     })?;
-    let mut warnings = loaded.warnings;
+    let mut warnings = loaded.warnings.clone();
     if flight.forced_steps > 0 {
         warnings.push(Issue::new(
             "simulation.integrator",

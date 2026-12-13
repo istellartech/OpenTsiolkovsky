@@ -3,7 +3,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use openTsiolkovsky::agent::{
     self, AgentError, ConfigInput, ErrorKind, MonteCarloOptions, RunOptions,
 };
-use openTsiolkovsky::config::DirSource;
+use openTsiolkovsky::config::{DirSource, DisplayName};
 use openTsiolkovsky::montecarlo::Dispersion;
 use serde_json::Value;
 use std::io::Read;
@@ -242,8 +242,9 @@ fn run(
     json: bool,
     trajectory_points: usize,
 ) -> Result<ExitCode, AgentError> {
-    let result = agent::run(
-        &read_input(config)?,
+    let loaded = read_input(config)?.load()?;
+    let result = agent::run_loaded(
+        &loaded,
         &RunOptions {
             output_dir: Some(output.to_path_buf()),
             trajectory_points,
@@ -253,7 +254,7 @@ fn run(
         print_json(&result);
     } else {
         print_warnings(&result);
-        print_summary(&result["summary"]);
+        print_summary(&result["summary"], &loaded);
         println!("\nWritten to {}/", output.display());
     }
     Ok(ExitCode::SUCCESS)
@@ -266,9 +267,51 @@ fn km(m: f64) -> f64 {
 }
 
 /// Human-readable summary of a run
-fn print_summary(s: &Value) {
+fn print_summary(s: &Value, loaded: &agent::Loaded) {
+    let config = &loaded.config;
+    fn label(name: &DisplayName) -> &str {
+        match name {
+            DisplayName::Text(t) => t,
+            DisplayName::Localized { en, .. } => en,
+        }
+    }
+    let mut names = std::collections::HashMap::new();
     let f = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
     println!("{}", s["name"].as_str().unwrap_or_default());
+    if let Some(info) = &config.presentation {
+        if let Some(n) = info.stage_count {
+            println!("Stages: {n}");
+        }
+        if let Some(n) = info.booster_count {
+            println!("Boosters: {n}");
+        }
+    }
+    println!("Calculation intervals: {}", config.stages.len());
+    for (i, stage) in config.stages.iter().enumerate() {
+        let n = i + 1;
+        if let Some(info) = &stage.presentation {
+            if let Some(name) = &info.name {
+                let suffix = if info.engine_continues {
+                    " (engine continues)"
+                } else {
+                    ""
+                };
+                println!("  [{n}] {}{suffix}", label(name));
+            }
+            if let Some(name) = &info.separation_name {
+                names.insert(format!("stage{n}"), label(name));
+            }
+        }
+        for (j, model) in stage
+            .jettisons
+            .iter()
+            .zip(&loaded.vehicle.stages[i].jettisons)
+        {
+            if let Some(name) = &j.display_name {
+                names.insert(format!("stage{n}_{}", model.name), label(name));
+            }
+        }
+    }
     println!("\nEvents:");
     for e in s["events"].as_array().into_iter().flatten() {
         let body = e["body"]
@@ -276,7 +319,7 @@ fn print_summary(s: &Value) {
             .map(|b| format!(" ({b})"))
             .unwrap_or_default();
         println!(
-            "  T+{:8.2} s  {:<10} stage {}  alt {:9.3} km  speed {:7.1} m/s  Mach {:5.2}  q {:7.2} kPa{body}",
+            "  T+{:8.2} s  {:<10} interval {}  alt {:9.3} km  speed {:7.1} m/s  Mach {:5.2}  q {:7.2} kPa{body}",
             f(&e["time_s"]),
             e["kind"].as_str().unwrap_or_default(),
             e["stage"],
@@ -312,23 +355,27 @@ fn print_summary(s: &Value) {
     peak("Mach", "mach", 1.0, "");
     peak("dynamic pressure", "dynamic_pressure_pa", 1e-3, "kPa");
     peak("sensed acceleration", "acceleration_g", 1.0, "G");
-    let impact = |v: &Value| match v.as_object() {
-        Some(_) => format!(
+    let impact = |item: &Value| match item["impact"].as_object() {
+        Some(v) => format!(
             "{:.6}, {:.6} deg at T+{:.1} s",
             f(&v["latitude_deg"]),
             f(&v["longitude_deg"]),
             f(&v["time_s"])
         ),
-        None => "none (no ground impact)".to_string(),
+        None => format!(
+            "{} at T+{:.2} s",
+            item["termination"]["reason"].as_str().unwrap_or_default(),
+            f(&item["termination"]["time_s"])
+        ),
     };
-    println!("\nImpact points:");
-    println!("  {:<22} {}", "vehicle", impact(&s["impact"]));
+    println!("\nTracking results:");
+    println!("  {:<22} {}", "vehicle", impact(s));
     for b in s["bodies"].as_array().into_iter().flatten() {
-        println!(
-            "  {:<22} {}",
-            b["id"].as_str().unwrap_or_default(),
-            impact(&b["impact"])
-        );
+        let id = b["id"].as_str().unwrap_or_default();
+        let title = names
+            .get(id)
+            .map_or_else(|| id.to_string(), |name| format!("{id} ({name})"));
+        println!("  {title:<22} {}", impact(b));
     }
 }
 

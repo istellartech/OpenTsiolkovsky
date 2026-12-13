@@ -50,6 +50,23 @@ pub struct FinalState {
     pub orbit: OrbitalElements,
 }
 
+/// Why tracking stopped. A missing IIP alone is not proof of orbit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopReason {
+    Impact,
+    SimulationTimeLimit,
+    PropagationTimeLimit,
+    SkippedNonPositiveMass,
+    SkippedNoIip,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Termination {
+    pub reason: StopReason,
+    pub time_s: f64,
+}
+
 /// A released body, without its trajectory
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BodySummary {
@@ -59,6 +76,7 @@ pub struct BodySummary {
     pub release_time_s: f64,
     pub mass_kg: f64,
     pub impact: Option<ImpactPoint>,
+    pub termination: Termination,
 }
 
 /// Overview of a simulation (`summary.json`)
@@ -69,6 +87,7 @@ pub struct Summary {
     pub flight_time_s: f64,
     /// Ground impact of the vehicle (`null` if it did not come down)
     pub impact: Option<ImpactPoint>,
+    pub termination: Termination,
     pub maxima: Maxima,
     pub final_state: FinalState,
     pub events: Vec<FlightEvent>,
@@ -143,6 +162,14 @@ impl Summary {
             name: vehicle.name.clone(),
             flight_time_s: last.time_s,
             impact: flight.impact(),
+            termination: Termination {
+                time_s: last.time_s,
+                reason: if flight.impact().is_some() {
+                    StopReason::Impact
+                } else {
+                    StopReason::SimulationTimeLimit
+                },
+            },
             maxima,
             final_state: FinalState {
                 time_s: last.time_s,
@@ -167,6 +194,18 @@ impl Summary {
                     release_time_s: b.release_time_s,
                     mass_kg: b.mass_kg,
                     impact: b.impact,
+                    termination: Termination {
+                        time_s: b.trajectory.last().map_or(b.release_time_s, |s| s.time_s),
+                        reason: if b.impact.is_some() {
+                            StopReason::Impact
+                        } else if !b.trajectory.is_empty() {
+                            StopReason::PropagationTimeLimit
+                        } else if b.mass_kg <= 0.0 {
+                            StopReason::SkippedNonPositiveMass
+                        } else {
+                            StopReason::SkippedNoIip
+                        },
+                    },
                 })
                 .collect(),
         })
@@ -195,10 +234,57 @@ pub fn write_samples_csv(path: &Path, samples: &[Sample]) -> std::io::Result<()>
     w.flush()
 }
 
+/// Flatten the optional orbit into one JSON cell so every row has the same columns.
+fn write_events(path: &Path, events: &[FlightEvent]) -> std::io::Result<()> {
+    let mut w = csv::Writer::from_path(path)?;
+    w.write_record([
+        "kind",
+        "stage",
+        "time_s",
+        "altitude_m",
+        "latitude_deg",
+        "longitude_deg",
+        "downrange_m",
+        "speed_earth_mps",
+        "speed_inertial_mps",
+        "mach",
+        "dynamic_pressure_pa",
+        "mass_kg",
+        "body",
+        "orbit_json",
+    ])?;
+    for e in events {
+        let orbit = e
+            .orbit
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?
+            .unwrap_or_default();
+        w.serialize((
+            e.kind.as_str(),
+            e.stage,
+            e.time_s,
+            e.altitude_m,
+            e.latitude_deg,
+            e.longitude_deg,
+            e.downrange_m,
+            e.speed_earth_mps,
+            e.speed_inertial_mps,
+            e.mach,
+            e.dynamic_pressure_pa,
+            e.mass_kg,
+            e.body.as_deref().unwrap_or_default(),
+            orbit,
+        ))?;
+    }
+    w.flush()
+}
+
 /// Files written for a simulation
 #[derive(Debug, Clone, Serialize)]
 pub struct FlightFiles {
     pub trajectory: PathBuf,
+    pub events: PathBuf,
     pub summary: PathBuf,
     /// One CSV per released body with a trajectory
     pub bodies: Vec<PathBuf>,
@@ -213,6 +299,8 @@ pub fn write_flight(
     std::fs::create_dir_all(dir)?;
     let trajectory = dir.join("trajectory.csv");
     write_samples_csv(&trajectory, &flight.trajectory)?;
+    let events = dir.join("events.csv");
+    write_events(&events, &summary.events)?;
     let summary_path = dir.join("summary.json");
     std::fs::write(&summary_path, to_json_pretty(summary)?)?;
     let mut bodies = Vec::new();
@@ -224,6 +312,7 @@ pub fn write_flight(
         bodies.push(path);
     }
     Ok(FlightFiles {
+        events,
         trajectory,
         summary: summary_path,
         bodies,

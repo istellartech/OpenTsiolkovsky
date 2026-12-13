@@ -47,10 +47,21 @@ pub struct Flight {
     pub forced_steps: usize,
 }
 
+fn detected_impact(events: &[FlightEvent], trajectory: &[Sample]) -> Option<ImpactPoint> {
+    let event = events.iter().find(|e| e.kind == EventKind::Impact)?;
+    Some(ImpactPoint {
+        time_s: event.time_s,
+        latitude_deg: event.latitude_deg,
+        longitude_deg: event.longitude_deg,
+        speed_mps: trajectory.last()?.speed_earth_mps,
+    })
+}
+
 impl Flight {
     /// Ground impact of the vehicle
     pub fn impact(&self) -> Option<ImpactPoint> {
-        impact_point(&self.trajectory)
+        // A time limit during liftoff can also leave us within a metre of the pad.
+        detected_impact(&self.events, &self.trajectory)
     }
 }
 
