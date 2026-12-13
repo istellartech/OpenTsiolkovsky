@@ -19,7 +19,7 @@ OpenTsiolkovsky は、多段ロケットの打ち上げから落下までを計�
 
 ### Web アプリ
 
-[open-tsiolkovsky.vercel.app](https://open-tsiolkovsky.vercel.app/) を開き、ヘッダーからサンプル機体を選んで編集します。入力するとすぐに再計算します。ファイルメニューから設定の保存・読み込み、CSV・KML の書き出し、共有リンクのコピーができます（設定は URL に埋め込まれ、サーバーには送られません）。
+[open-tsiolkovsky.vercel.app](https://open-tsiolkovsky.vercel.app/) を開き、「飛行概要」で機体とイベントを選んで時系列を確認します。「詳細分析」で設定の編集・結果の比較ができます。ファイルメニューから設定の保存・読み込み、CSV・KML の書き出し、共有リンクのコピーができます（設定は URL に埋め込まれ、サーバーには送られません）。
 
 ### コマンドライン
 

@@ -19,7 +19,7 @@ OpenTsiolkovsky is an open-source flight simulator for multi-stage rockets, from
 
 ### Web app
 
-Open [open-tsiolkovsky.vercel.app](https://open-tsiolkovsky.vercel.app/), pick a sample vehicle from the header and edit it. Results update as you type. The file menu saves and opens settings, exports CSV and KML, and copies a share link (the settings travel in the URL and are never sent to a server).
+Open [open-tsiolkovsky.vercel.app](https://open-tsiolkovsky.vercel.app/), select a vehicle in Flight overview and click an event to inspect the plot. Open Analysis to edit inputs and compare results. The file menu saves and opens settings, exports CSV and KML, and copies a share link (the settings travel in the URL and are never sent to a server).
 
 ### Command line
 
