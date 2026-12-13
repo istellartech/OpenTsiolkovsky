@@ -101,40 +101,31 @@ export function HelpDialog({ onClose, showShortcuts }: { onClose: () => void; sh
           </button>
         </div>
 
-        <Section title={tr('まずはテンプレートを選ぶ', 'Start with a template')}>
+        <Section title={tr('飛行概要', 'Flight overview')}>
           <p>
             {tr(
-              '画面上部の機体名を押し、使いたいロケットを選びます。「概要」には機体の説明と、推定値・仮定など確認が必要な情報を表示します。選んだあとは「機体」「空力」「姿勢・風」などのタブで数値を編集できます。',
-              'Click the vehicle name at the top and choose a rocket. Overview explains the model and lists estimates and assumptions that need checking. Edit its values in the Vehicle, Aerodynamics and Attitude & Wind tabs.',
+              '機体名を押してロケットを選び、再生ボタンを押します。グラフや「飛行イベント」を押すと、その時刻に移動します。',
+              'Select a rocket by name and press Play. Select a point on the chart or a timeline event to jump to that time.',
+            )}
+          </p>
+          <p>
+            {tr(
+              '下の数値カードでグラフを切り替えます。「3D地図」では地図上で飛行経路を確認できます。',
+              'Choose a metric below the chart to change the view. Select 3D to see the path on a map.',
             )}
           </p>
         </Section>
-
-        <Section title={tr('軌道計算：設定した機体の飛び方を見る', 'Simulation: see how your vehicle flies')}>
-          <ol className="list-decimal space-y-1 pl-4">
-            <li>
-              {tr(
-                '「軌道計算」を選び、質量・推力・姿勢などを設定します。値を変えると自動で再計算します。',
-                'Select Simulation and set mass, thrust, attitude and other values. Edits automatically trigger a new simulation.',
-              )}
-            </li>
-            <li>
-              {tr(
-                '「3D」で飛行経路を、「グラフ」で高度・速度・動圧などを確認します。',
-                'Use 3D to inspect the flight path, and Charts to check altitude, speed and dynamic pressure.',
-              )}
-            </li>
-            <li>
-              {tr(
-                '再生バーを動かすと、計算済みの飛行を好きな時刻で表示できます。分離した段や投棄物の落下点も確認できます。',
-                'Use the playback bar to inspect the computed flight at any time, including the impact points of released stages and parts.',
-              )}
-            </li>
-          </ol>
+        <Section title={tr('詳細分析', 'Analysis')}>
           <p>
             {tr(
-              '落下点のばらつきを調べるには「分散解析」を使います。風や推力などを変えた複数の飛行を計算します。',
-              'Use Dispersion to study the spread of impact points by simulating multiple flights with variations such as wind and thrust.',
+              '「機体設定」の値を変えると自動で再計算します。「概要」でモデルの仮定を確認できます。',
+              'Edits to vehicle settings automatically update results. See Overview for model assumptions.',
+            )}
+          </p>
+          <p>
+            {tr(
+              '「比較用に固定」で編集前のグラフを残せます。分離物は「イベント」、落下点のばらつきは「分散解析」で確認できます。',
+              'Pin a flight to compare charts before and after edits. Events lists released bodies. Dispersion shows the spread of impact points.',
             )}
           </p>
         </Section>
@@ -143,8 +134,8 @@ export function HelpDialog({ onClose, showShortcuts }: { onClose: () => void; sh
           <ol className="list-decimal space-y-1 pl-4">
             <li>
               {tr(
-                '軌道計算の「概要」で「この機体で最適化」を押します。目標や制約の初期設定が機体に合わせて作られます。',
-                'In the simulation Overview, click Optimize this vehicle. Initial targets and limits are adapted to the vehicle.',
+                '詳細分析の「概要」で「この機体で最適化」を押します。目標や制約の初期設定が機体に合わせて作られます。',
+                'In Analysis → Overview, click Optimize this vehicle. Initial targets and limits are adapted to the vehicle.',
               )}
             </li>
             <li>

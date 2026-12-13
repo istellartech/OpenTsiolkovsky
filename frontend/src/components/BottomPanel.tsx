@@ -49,12 +49,12 @@ export function BottomPanel({
   const lastStage = track.samples[track.samples.length - 1].stage
   return (
     <div className="flex h-full flex-col bg-bg">
-      <div className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-3 py-1.5">
+      <div className="flex flex-wrap shrink-0 items-center gap-2 border-b border-line bg-surface px-4 py-2">
         <PanelTabs tab={tab} onTab={onTab} />
         <span className="flex-1" />
         <div className="shrink-0">{layoutSwitch}</div>
       </div>
-      <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-4">
         <PanelBody tab={tab} track={track} compare={compare} montecarlo={montecarlo} lastStage={lastStage} />
       </div>
     </div>
@@ -64,7 +64,7 @@ export function BottomPanel({
 function PanelTabs({ tab, onTab }: { tab: PanelTab; onTab: (t: PanelTab) => void }) {
   return (
     <Segmented
-      size="sm"
+      size="md"
       value={tab}
       onChange={onTab}
       options={[
@@ -174,8 +174,20 @@ export function Summary({ track, reference }: { track: Track; reference?: Track 
   // [label, value, unit, sub, delta vs reference]
   const items: [string, string, string, string | undefined, string | undefined][] = [
     [tr('最高高度', 'Apogee'), fmt(s.apogee / 1000, 1), 'km', `T+${fmt(s.apogeeTime, 0)} s`, r && signed((s.apogee - r.apogee) / 1000, 1)],
-    [tr('最大速度', 'Max speed'), fmt(s.maxSpeed, 0), 'm/s', `M ${fmt(s.maxMach, 1)}`, r && signed(s.maxSpeed - r.maxSpeed, 0)],
-    [tr('最大動圧', 'Max-Q'), fmt(s.maxQ / 1000, 1), 'kPa', `T+${fmt(s.maxQTime, 0)} s`, r && signed((s.maxQ - r.maxQ) / 1000, 1)],
+    [
+      tr('最高慣性速度', 'Top inertial speed'),
+      fmt(s.maxSpeed, 0),
+      'm/s',
+      `M ${fmt(s.maxMach, 1)}`,
+      r && signed(s.maxSpeed - r.maxSpeed, 0),
+    ],
+    [
+      tr('上昇時最大動圧', 'Ascent Max-Q'),
+      fmt(s.maxQ / 1000, 1),
+      'kPa',
+      `T+${fmt(s.maxQTime, 0)} s`,
+      r && signed((s.maxQ - r.maxQ) / 1000, 1),
+    ],
     [tr('最大機軸加速度', 'Max axial accel.'), fmt(s.maxAccel, 1), 'G', undefined, r && signed(s.maxAccel - r.maxAccel, 1)],
     [
       s.landed ? tr('落下距離', 'Impact range') : tr('到達距離', 'Range'),
@@ -190,8 +202,8 @@ export function Summary({ track, reference }: { track: Track; reference?: Track 
     <dl className="mb-2 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-line bg-line sm:grid-cols-3 xl:grid-cols-6">
       {items.map(([k, v, u, sub, delta]) => (
         <div key={k} className="bg-surface px-3 py-2">
-          <dt className="text-[11px] text-ink-3">{k}</dt>
-          <dd className="num text-[15px]">
+          <dt className="text-[12px] text-ink-2">{k}</dt>
+          <dd className="num text-[16px]">
             {v}
             <span className="text-[11px] text-ink-3"> {u}</span>
             {delta && (

@@ -81,7 +81,7 @@ export function FileMenu({ files, hasResult }: { files: FileActions; hasResult: 
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-50 mt-1 w-[min(20rem,92vw)] rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.3)]"
+          className="max-sm:fixed max-sm:top-12 max-sm:right-2 sm:absolute sm:right-0 sm:top-full z-50 mt-1 max-h-[80dvh] overflow-y-auto w-[min(20rem,92vw)] rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.3)]"
         >
           <p className="px-2.5 pb-0.5 pt-1 text-[11px] font-semibold text-ink-2">{tr('設定', 'Settings')}</p>
           <MenuItem

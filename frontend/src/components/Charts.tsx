@@ -300,7 +300,7 @@ function ChartView({ spec, track, reference = null, large = false, onExpand }: C
     const c = themeColors()
     const xOf = (s: TrackSample) => (spec.x === 'time' ? s.t : s.downrange)
     const stageColors = new Map(track.stages.map((st) => [st.stage, readStageColor(st.stage)]))
-    const tick = large ? 11 : 10
+    const tick = 11
 
     const datasets = spec.series.map((ser) => ({
       label: ser.label,
@@ -371,9 +371,10 @@ function ChartView({ spec, track, reference = null, large = false, onExpand }: C
             border: { color: c.line },
             grid: { color: c.line, drawTicks: false },
             ticks: {
-              color: c.ink3,
+              color: c.ink2,
               font: { family: 'IBM Plex Mono', size: tick },
-              maxTicksLimit: large ? 12 : 6,
+              callback: (v) => (large ? v : `${v} ${spec.x === 'time' ? 's' : 'km'}`),
+              maxTicksLimit: large ? 12 : 5,
               padding: 4,
               includeBounds: false,
             },
@@ -390,7 +391,7 @@ function ChartView({ spec, track, reference = null, large = false, onExpand }: C
             border: { display: false },
             grid: { color: c.line, drawTicks: false },
             ticks: {
-              color: c.ink3,
+              color: c.ink2,
               font: { family: 'IBM Plex Mono', size: tick },
               maxTicksLimit: large ? 9 : 5,
               padding: 6,
@@ -540,12 +541,12 @@ function ChartView({ spec, track, reference = null, large = false, onExpand }: C
       className={
         large
           ? 'flex h-full min-h-0 min-w-0 flex-col'
-          : 'group relative flex h-[210px] min-w-0 flex-col rounded-[8px] border border-line bg-surface p-3 pb-2'
+          : 'group relative flex h-[clamp(220px,28vh,340px)] min-w-0 flex-col rounded-[8px] border border-line bg-surface p-3 pb-2'
       }
       onDoubleClick={large ? undefined : onExpand}
     >
       <figcaption className={`flex shrink-0 items-center gap-2 pb-1 ${large ? 'h-8' : 'h-6'}`}>
-        <span className={large ? 'text-[15px] font-semibold' : 'text-[12px] font-semibold'}>{spec.title}</span>
+        <span className={large ? 'text-[15px] font-semibold' : 'text-[13px] font-semibold'}>{spec.title}</span>
         {spec.series.length > 1 && (
           <span className="hidden truncate text-[11px] text-ink-3 sm:inline">
             {spec.series[0].label} / <span className="border-b border-dashed border-ink-3">{spec.series[1].label}</span>
@@ -653,12 +654,47 @@ function ChartDialog({
 
 export function ChartGrid({ track, reference = null }: { track: Track; reference?: Track | null }) {
   const [open, setOpen] = useState<number | null>(null)
+  const groups = [
+    { id: 'motion', label: tr('高度・速度', 'Motion'), ids: ['altitude', 'velocity', 'mach', 'profile'] },
+    { id: 'loads', label: tr('力・質量', 'Loads & mass'), ids: ['q', 'force', 'accel', 'mass'] },
+    { id: 'attitude', label: tr('姿勢', 'Attitude'), ids: ['attitude', 'aoa'] },
+    { id: 'all', label: tr('すべて', 'All'), ids: [] },
+  ]
+  const [group, setGroup] = useState(() => {
+    try {
+      return localStorage.getItem('ot.chart-group') ?? 'motion'
+    } catch {
+      return 'motion'
+    }
+  })
+  const active = groups.find((g) => g.id === group) ?? groups[0]
   return (
     <>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-2">
-        {CHARTS.map((spec, i) => (
-          <ChartView key={spec.id} spec={spec} track={track} reference={reference} onExpand={() => setOpen(i)} />
+      <div className="flex items-center gap-1 overflow-auto py-2" role="group" aria-label={tr('グラフの種類', 'Chart group')}>
+        {groups.map((g) => (
+          <button
+            key={g.id}
+            className="chart-filter"
+            aria-pressed={active.id === g.id}
+            onClick={() => {
+              setGroup(g.id)
+              try {
+                localStorage.setItem('ot.chart-group', g.id)
+              } catch {
+                /* Session only */
+              }
+            }}
+          >
+            {g.label}
+          </button>
         ))}
+      </div>
+      <div className="grid sm:grid-cols-2 gap-3">
+        {CHARTS.map((spec, i) =>
+          active.id === 'all' || active.ids.includes(spec.id) ? (
+            <ChartView key={spec.id} spec={spec} track={track} reference={reference} onExpand={() => setOpen(i)} />
+          ) : null,
+        )}
       </div>
       {open !== null && <ChartDialog index={open} track={track} reference={reference} onIndex={setOpen} onClose={() => setOpen(null)} />}
     </>

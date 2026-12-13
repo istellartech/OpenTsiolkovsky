@@ -1,7 +1,7 @@
 import { phaseLabel, structureLabel } from '../../lib/presentation'
 import { StructureFields } from './PresentationFields'
 import type { InspectorNav } from '../Inspector'
-import { AlertTriangle, Target } from 'lucide-react'
+import { AlertTriangle, Target, ChevronRight } from 'lucide-react'
 import { optimizationKindFor } from '../../lib/optimization-bridge'
 import { sampleOptimizationStatus } from '../../lib/optimization-presets'
 import type { Config } from '../../lib/config'
@@ -56,7 +56,14 @@ export function Overview({
         {structureLabel(config.presentation, config.stages.length)} · {preset ? preset.site : tr('カスタム設定', 'Custom configuration')}
       </p>
       {preset && <p className="mt-2 text-[12px] leading-relaxed text-ink-2">{preset.description}</p>}
-      {preset && <PresetReview preset={preset} />}
+      {preset && (
+        <details className="mt-3 text-xs text-ink-2">
+          <summary className="cursor-pointer font-medium hover:text-ink">
+            {tr('推定値・仮定を含むモデルです。詳細を見る', 'Includes estimates and assumptions. View details')}
+          </summary>
+          <PresetReview preset={preset} />
+        </details>
+      )}
 
       <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-line bg-line">
         {figures.map(([k, v, sub]) => (
@@ -81,6 +88,28 @@ export function Overview({
         </ul>
       )}
 
+      <div className="mt-4 divide-y divide-line rounded-xl border border-line overflow-hidden">
+        {(
+          [
+            ['launch', tr('発射と計算', 'Launch & run'), tr('場所・日時・計算時間', 'Site, date and duration')],
+            ['vehicle', tr('機体', 'Vehicle'), tr('質量・エンジン・段構成', 'Mass, engines and stages')],
+            ['aero', tr('空力', 'Aerodynamics'), tr('直径・空気抵抗', 'Diameter and drag')],
+            ['flight', tr('姿勢と風', 'Attitude & wind'), tr('飛行姿勢・風速・風向', 'Orientation and wind profile')],
+          ] as const
+        ).map(([tab, name, hint]) => (
+          <button
+            key={tab}
+            onClick={() => onNav({ tab, stage: 0 })}
+            className="flex w-full gap-3 p-3 items-center text-left hover:bg-surface-2"
+          >
+            <span className="flex-1">
+              <strong className="block font-medium">{name}</strong>
+              <span className="text-xs text-ink-2">{hint}</span>
+            </span>
+            <ChevronRight className="text-ink-3" size={15} />
+          </button>
+        ))}
+      </div>
       <OptimizeCard config={config} presetId={presetId} onOptimize={onOptimize} />
 
       <div className="mt-5">

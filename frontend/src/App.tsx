@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FolderOpen } from 'lucide-react'
+import { FlightOverview } from './components/FlightOverview'
+import { FolderOpen, Globe2, PanelLeft } from 'lucide-react'
 import { useSimulation } from './hooks/useSimulation'
 import { useMonteCarlo } from './hooks/useMonteCarlo'
 import { useMediaQuery } from './hooks/useMediaQuery'
@@ -10,7 +11,7 @@ import { useOpenSharedLink } from './hooks/useShareLink'
 import { Inspector, navForField, type InspectorNav } from './components/Inspector'
 import { FieldContext } from './components/primitives'
 import { PlaybackBar } from './components/Playback'
-import { Header, type Workspace } from './components/Header'
+import { Header, type View } from './components/Header'
 import type { FileActions } from './components/FileMenu'
 import { LayoutSwitch, SplitView, useSplitRatio } from './components/SplitView'
 import { BottomPanel, MobileResults, type CompareProps, type McProps, type PanelTab, type Reference } from './components/BottomPanel'
@@ -37,11 +38,12 @@ import { tr, useLang } from './lib/i18n'
 type MobileView = 'params' | 'globe' | 'charts'
 const OptimizationWorkspace = lazy(() => import('./components/OptimizationWorkspace').then((m) => ({ default: m.OptimizationWorkspace })))
 const WORKSPACE_KEY = 'ot-workspace'
-function storedWorkspace(): Workspace {
+function storedWorkspace(): View {
   try {
-    return localStorage.getItem(WORKSPACE_KEY) === 'optimize' ? 'optimize' : 'simulate'
+    const value = localStorage.getItem(WORKSPACE_KEY)
+    return value === 'optimize' || value === 'simulate' ? value : 'overview'
   } catch {
-    return 'simulate'
+    return 'overview'
   }
 }
 
@@ -56,18 +58,20 @@ export default function App() {
   const isPhone = useMediaQuery('(max-width: 767px)')
   // Phones and tablets share one layout: a single view at a time, picked from the bottom bar.
   const isMobile = !isDesktop
-  const [mobileView, setMobileView] = useState<MobileView>('globe')
+  const [mobileView, setMobileView] = useState<MobileView>('charts')
   const [panelTab, setPanelTab] = useState<PanelTab>('charts')
   const split = useSplitRatio()
+  const [settingsOpen, setSettingsOpen] = useState(true)
+  const [showMap, setShowMap] = useState(false)
   const { toast, show: showToast, dismiss: dismissToast } = useToast()
 
   const [helpOpen, setHelpOpen] = useState(false)
   // Trajectory simulation and optimization are two workspaces on one vehicle
   // model. The optimizer stays mounted once opened, so a solve keeps running
   // while the simulation is shown.
-  const [workspace, setWorkspaceState] = useState<Workspace>(storedWorkspace)
+  const [workspace, setWorkspaceState] = useState<View>(storedWorkspace)
   const [optimizerMounted, setOptimizerMounted] = useState(workspace === 'optimize')
-  const setWorkspace = (w: Workspace) => {
+  const setWorkspace = (w: View) => {
     setWorkspaceState(w)
     if (w === 'optimize') setOptimizerMounted(true)
     try {
@@ -90,8 +94,9 @@ export default function App() {
       optControls.fromSimulation()
     }
   }, [pendingOptimization, optControls, result, config, sim.status])
-  const simulating = workspace === 'simulate'
-  usePlayerTrack(track, result?.caseId, simulating)
+  const simulating = workspace !== 'optimize'
+  const overview = workspace === 'overview'
+  usePlayerTrack(track, result?.caseId, simulating, overview)
   const optimizationWasRunning = useRef(false)
   useEffect(() => {
     if (optimizationWasRunning.current && optControls && !optControls.running && simulating)
@@ -126,6 +131,8 @@ export default function App() {
 
   /** Bring the parameter panel into view on any layout. */
   const revealParams = () => {
+    setWorkspace('simulate')
+    setSettingsOpen(true)
     if (isMobile) setMobileView('params')
   }
 
@@ -202,6 +209,17 @@ export default function App() {
     void notes
   }
 
+  const picker = {
+    onPreset: (id: string) => {
+      sim.applyPreset(id)
+      setNav({ tab: 'overview', stage: 0 })
+    },
+    onBlank: () => {
+      sim.startBlank()
+      setNav({ tab: 'vehicle', stage: 0 })
+      revealParams()
+    },
+  }
   const inspector = (
     <FieldContext.Provider value={fieldCtx}>
       <Inspector
@@ -225,7 +243,33 @@ export default function App() {
       status={sim.status}
       error={sim.error}
       compactTelemetry={isPhone || split.ratio < 0.35}
+      simple={overview}
     />
+  )
+
+  const results = track ? (
+    <BottomPanel
+      tab={panelTab}
+      onTab={setPanelTab}
+      track={track}
+      layoutSwitch={
+        <div className="flex items-center gap-2">
+          <button className="analysis-toggle" aria-pressed={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}>
+            <PanelLeft size={15} />
+            {tr('機体設定', 'Settings')}
+          </button>
+          <button className="analysis-toggle" aria-pressed={showMap} onClick={() => setShowMap(!showMap)}>
+            <Globe2 size={15} />
+            {tr('3D地図', '3D map')}
+          </button>
+          {showMap && <LayoutSwitch layout={split.layout} onRatio={split.setRatio} />}
+        </div>
+      }
+      compare={compare}
+      montecarlo={montecarlo}
+    />
+  ) : (
+    globe
   )
 
   return (
@@ -235,18 +279,13 @@ export default function App() {
         context={sim.context}
         optimization={optControls}
         onCaseDetails={() => setCaseDetails(true)}
-        onWorkspace={setWorkspace}
+        onWorkspace={(view) => {
+          if (view === 'simulate' && isMobile && workspace !== 'simulate') setMobileView('charts')
+          setWorkspace(view)
+        }}
         name={config.name}
         presetId={sim.presetId}
-        onPreset={(id) => {
-          sim.applyPreset(id)
-          setNav({ tab: 'overview', stage: 0 })
-        }}
-        onBlank={() => {
-          sim.startBlank()
-          setNav({ tab: 'vehicle', stage: 0 })
-          revealParams()
-        }}
+        {...picker}
         files={files}
         hasResult={!!track && result?.config === config}
         status={sim.status}
@@ -258,59 +297,70 @@ export default function App() {
         actions={<AppMenu onHelp={() => setHelpOpen(true)} />}
       />
 
-      <div className={cn('relative flex min-h-0 flex-1', !simulating && 'hidden')}>
-        {/* Parameters */}
-        {isDesktop && (
-          <aside className="scroll-quiet w-[372px] shrink-0 overflow-y-auto border-r border-line bg-surface">{inspector}</aside>
-        )}
-        {isMobile && mobileView === 'params' && (
-          <div className="scroll-quiet absolute inset-0 z-10 overflow-y-auto bg-surface">
-            <div className="mx-auto max-w-[36rem]">{inspector}</div>
-          </div>
-        )}
-
-        {/* Main stage */}
-        <main className="flex min-w-0 flex-1 flex-col">
-          {result && result.config !== config ? (
-            <p role="status" className="shrink-0 border-b border-line bg-surface-2 px-3 py-1 text-[11px] text-ink-2">
-              {tr('前の入力の結果を表示中', 'Showing the previous input’s result')}: {result.context.name} · {result.context.id.slice(0, 6)}{' '}
-              · r{result.context.revision}
-            </p>
-          ) : null}
-          {isMobile ? (
-            <>
-              <div className={cn('min-h-0 flex-1', mobileView !== 'globe' && 'hidden')}>{globe}</div>
-              {mobileView === 'charts' && track && (
-                <MobileResults tab={panelTab} onTab={setPanelTab} track={track} compare={compare} montecarlo={montecarlo} />
-              )}
-              {track && mobileView !== 'params' && <PlaybackBar track={track} />}
-            </>
-          ) : (
-            <SplitView
-              ratio={split.ratio}
-              onRatio={split.setRatio}
-              top={globe}
-              bar={track ? <PlaybackBar track={track} /> : null}
-              bottom={
-                track ? (
-                  <BottomPanel
-                    tab={panelTab}
-                    onTab={setPanelTab}
-                    track={track}
-                    layoutSwitch={<LayoutSwitch layout={split.layout} onRatio={split.setRatio} />}
-                    compare={compare}
-                    montecarlo={montecarlo}
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-ink-3">
-                    {sim.status === 'running' ? tr('計算中…', 'Computing…') : ''}
-                  </div>
-                )
-              }
-            />
+      {overview ? (
+        <FlightOverview
+          {...picker}
+          name={config.name}
+          presetId={sim.presetId}
+          track={track}
+          globe={globe}
+          status={sim.status}
+          error={sim.error}
+          stale={!!result && result.config !== config}
+          onEdit={() => {
+            setNav({ tab: 'overview', stage: 0 })
+            revealParams()
+          }}
+          onEvents={() => {
+            setWorkspace('simulate')
+            setMobileView('charts')
+            setPanelTab('events')
+            setShowMap(false)
+          }}
+          onShare={files.copyLink!}
+        />
+      ) : (
+        <div className={cn('relative flex min-h-0 flex-1', !simulating && 'hidden')}>
+          {/* Parameters */}
+          {isDesktop && settingsOpen && (
+            <aside className="scroll-quiet w-[372px] shrink-0 overflow-y-auto border-r border-line bg-surface">{inspector}</aside>
           )}
-        </main>
-      </div>
+          {isMobile && mobileView === 'params' && (
+            <div className="scroll-quiet absolute inset-0 z-10 overflow-y-auto bg-surface">
+              <div className="mx-auto max-w-[36rem]">{inspector}</div>
+            </div>
+          )}
+
+          {/* Main stage */}
+          <main className="flex min-w-0 flex-1 flex-col">
+            {result && result.config !== config ? (
+              <p role="status" className="shrink-0 border-b border-line bg-surface-2 px-3 py-1 text-[11px] text-ink-2">
+                {tr('前の入力の結果を表示中', 'Showing the previous input’s result')}: {result.context.name} ·{' '}
+                {result.context.id.slice(0, 6)} · r{result.context.revision}
+              </p>
+            ) : null}
+            {isMobile ? (
+              <>
+                <div className={cn('min-h-0 flex-1', mobileView !== 'globe' && 'hidden')}>{globe}</div>
+                {mobileView === 'charts' && !track && (
+                  <div className="flex-1 p-5">{sim.error || tr('機体設定を確認してください。', 'Check vehicle settings.')}</div>
+                )}
+                {mobileView === 'charts' && track && (
+                  <MobileResults tab={panelTab} onTab={setPanelTab} track={track} compare={compare} montecarlo={montecarlo} />
+                )}
+                {track && mobileView !== 'params' && <PlaybackBar track={track} />}
+              </>
+            ) : showMap && track ? (
+              <SplitView ratio={split.ratio} onRatio={split.setRatio} top={globe} bar={<PlaybackBar track={track} />} bottom={results} />
+            ) : (
+              <>
+                <div className="min-h-0 flex-1">{results}</div>
+                {track && <PlaybackBar track={track} />}
+              </>
+            )}
+          </main>
+        </div>
+      )}
 
       {optimizerMounted && (
         <div className={cn('min-h-0 flex-1', simulating && 'hidden')}>
@@ -358,7 +408,7 @@ export default function App() {
         </div>
       )}
 
-      {isMobile && simulating ? <WorkspaceNav value={mobileView} onChange={setMobileView} /> : null}
+      {isMobile && workspace === 'simulate' ? <WorkspaceNav value={mobileView} onChange={setMobileView} /> : null}
     </div>
   )
 }

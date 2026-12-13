@@ -4,11 +4,11 @@ import { useLatest } from './useLatest'
 import type { Track } from '../lib/trajectory'
 
 /**
- * Load each new result into the shared player. The first one plays at once;
+ * Load each new result into the shared player. The overview waits for Play;
  * later ones keep the current time, and the speed only changes when the
  * flight duration changed by more than 2×.
  */
-export function usePlayerTrack(track: Track | null, caseId?: string, active = true) {
+export function usePlayerTrack(track: Track | null, caseId?: string, active = true, overview = false) {
   const loadedOnce = useRef(false)
   const lastDuration = useRef(0)
   const lastCase = useRef(caseId)
@@ -19,18 +19,18 @@ export function usePlayerTrack(track: Track | null, caseId?: string, active = tr
     if (!loadedOnce.current) {
       loadedOnce.current = true
       playback.load(track.t0, track.t1, { speed: suggestedSpeed(duration) })
-      if (active) playback.play()
+      if (active && !overview) playback.play()
     } else if (caseId && caseId !== lastCase.current) {
       playback.pause()
       playback.load(track.t0, track.t1, { speed: suggestedSpeed(duration) })
-      playback.seek(track.t1)
+      if (!overview) playback.seek(track.t1)
     } else {
       playback.load(track.t0, track.t1, { keepTime: true, speed: changedScale ? suggestedSpeed(duration) : undefined })
     }
     if (!active) playback.pause()
     lastDuration.current = duration
     lastCase.current = caseId
-  }, [track, caseId, active])
+  }, [track, caseId, active, overview])
 }
 
 /** True when a key press is meant for a form control rather than the app. */

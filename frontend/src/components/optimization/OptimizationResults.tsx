@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { CircleAlert, CircleCheck, MoreHorizontal, Rocket, SplitSquareHorizontal } from 'lucide-react'
+import { CircleAlert, CircleCheck, MoreHorizontal, Rocket } from 'lucide-react'
 import { tr, useLang } from '../../lib/i18n'
 import { fileBase, saveFile } from '../../lib/download'
 import { fmt } from '../../lib/format'
@@ -143,13 +143,12 @@ export function OptimizationResults({
           ) : shown === 'progress' ? (
             progress
           ) : (
-            <div className="flex min-h-72 flex-col items-center justify-center rounded-[10px] border border-dashed border-line-strong bg-surface p-8 text-center">
-              <SplitSquareHorizontal className="mb-3 h-7 w-7 text-ink-3" />
-              <h3 className="text-[15px] font-medium">{tr('実行結果はここに表示されます', 'Your results will appear here')}</h3>
+            <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-line bg-surface px-5 py-10 text-center">
+              <h3 className="text-[15px] font-medium">{tr('軌道最適化を始める', 'Start an optimization')}</h3>
               <p className="mt-2 max-w-md text-[12px] leading-relaxed text-ink-2">
                 {tr(
-                  '左の設定を確認して「最適化を実行」（⌘/Ctrl+Enter）を押すか、保存した実行を開いてください。',
-                  'Review the settings on the left and press Run optimization (⌘/Ctrl+Enter), or open a saved run.',
+                  '目標と機体を確認し、画面上部の「最適化を実行」を押してください。結果と検証内容がここに表示されます。',
+                  'Check the target and vehicle, then select Run optimization above. Results and validation will appear here.',
                 )}
               </p>
               {historyCount ? (

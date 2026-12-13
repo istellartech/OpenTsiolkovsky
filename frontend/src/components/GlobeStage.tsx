@@ -40,6 +40,7 @@ export function GlobeStage({
   status,
   error,
   compactTelemetry,
+  simple = false,
 }: {
   track: Track | null
   reference: Track | null
@@ -47,6 +48,7 @@ export function GlobeStage({
   status: RunStatus
   error: string | null
   compactTelemetry: boolean
+  simple?: boolean
 }) {
   const [telemetryCollapsed, toggleTelemetry] = useTelemetryCollapsed()
   return (
@@ -82,7 +84,7 @@ export function GlobeStage({
           </p>
         </div>
       )}
-      {track && (
+      {track && !simple && (
         <div className="absolute left-3 top-3">
           <Telemetry track={track} compact={compactTelemetry} collapsed={telemetryCollapsed} onToggle={toggleTelemetry} />
         </div>

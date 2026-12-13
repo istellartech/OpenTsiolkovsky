@@ -74,17 +74,20 @@ export function Inspector({ config, patch, presetId, specs, nav, onNav, issueFie
   const tabsWithIssues = new Set(issueFields.map((f) => navForField(f).tab))
   return (
     <div className="flex min-h-full flex-col">
-      <div role="tablist" className="sticky top-0 z-10 flex border-b border-line bg-surface px-2">
+      <div role="tablist" className="sticky top-0 z-10 flex overflow-x-auto border-b border-line bg-surface px-2">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             role="tab"
             aria-selected={nav.tab === t.id}
-            onClick={() => onNav({ ...nav, tab: t.id })}
+            onClick={(e) => {
+              e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+              onNav({ ...nav, tab: t.id })
+            }}
             className={cn(
-              'relative h-10 flex-1 whitespace-nowrap px-1 text-[12px] font-medium transition-colors',
-              nav.tab === t.id ? 'text-ink' : 'text-ink-3 hover:text-ink',
+              'relative h-12 flex-1 whitespace-nowrap px-1 text-[12px] font-medium transition-colors',
+              nav.tab === t.id ? 'text-ink' : 'text-ink-2 hover:text-ink',
             )}
           >
             {t.label}
@@ -94,7 +97,7 @@ export function Inspector({ config, patch, presetId, specs, nav, onNav, issueFie
                 aria-label={tr('入力エラーあり', 'Has input errors')}
               />
             )}
-            {nav.tab === t.id && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-ink" />}
+            {nav.tab === t.id && <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-signal" />}
           </button>
         ))}
       </div>

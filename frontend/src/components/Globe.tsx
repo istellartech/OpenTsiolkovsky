@@ -683,6 +683,10 @@ export default function Globe({
       removeHeading()
       viewer.destroy()
       viewerRef.current = null
+      // A new viewer needs its own first camera fit, including Strict Mode remounts.
+      launchKeyRef.current = ''
+      framedRef.current = false
+      builtRef.current = null
     }
   }, [])
 
