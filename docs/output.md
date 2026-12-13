@@ -5,11 +5,36 @@
 | ファイル | 内容 |
 | --- | --- |
 | `trajectory.csv` | 機体の時系列（下記） |
+| `events.csv` | `summary.events` と同じ順序の機体イベント（run） |
+| `config.resolved.json` | 外部CSVを展開した再実行可能な設定（run、monte-carlo） |
+| `manifest.json` | 実行条件、バージョン、設定のSHA-256、出力ファイル一覧（run、monte-carlo） |
 | `summary.json` | 最大値・イベント・落下点などの概要（下記） |
 | `bodies/<id>.csv` | 切り離された物体が落ちていく時系列（列は `trajectory.csv` と同じ）。`<id>` は使用済みの段が `stage<N>`、投棄物が `stage<N>_<名前>` |
 | `montecarlo_cases.csv` / `montecarlo_summary.json` | `monte-carlo` サブコマンドの結果（[下記](#モンテカルロ)） |
 
 時系列の行は出力間隔ごと（時刻 = `k × 間隔`）で、着地した場合は最後の行が着地の瞬間（高度 0）です。
+
+## 出力先の管理と再実行
+
+`run` と `monte-carlo` は同じオプションを使えます。
+
+- `--auto-dir` は `-o DIR` の下に毎回新しい `run-*` を作ります。実際の保存先は `--json` の `files` で確認できます。
+- `--no-clobber` は新しい出力ディレクトリを要求します。空でも既存なら終了コード1です。
+- `--no-files` はファイルを生成せず、JSONの `files` も省略します。`-o` は併用できません。
+
+上の3つは排他です。指定しない場合、同名の結果は上書きしますが、別種の計算結果や今回生成しない分離物CSVが残る場合は書き込みを止めます。以前の結果は自動削除しません。
+
+出力は一時ディレクトリに準備し、書き込み時に `.ots.lock` で同時更新を防ぎ、最後に `manifest.json` を配置します。複数ファイルの更新全体はアトミックではありません。強制終了後にロックが残った場合は、他の実行が終わったことを確認し、新しい出力先で再実行してください。
+
+`manifest.json` の `schema_version` は記録形式の版です。`version` と `git_commit` はビルド時の版とリビジョン（変更ありなら `-dirty`、取得不能なら `unrecorded`）、`platform` はCPUとOSです。`elapsed_ms` は計算と概要作成の時間、`created_unix_s` は記録時刻です。`config_sha256` は保存した設定ファイルのバイト列を対象にします。`files` は出力先からの相対パスです。
+
+設定には読み込み時に適用した既定値と、RK4の実効ステップ設定が反映されます。ゼロ値など一部の既定項目は通常の設定と同様に省略されます。モンテカルロでは `manifest.json` の `parameters` に `cases`、`seed`、`dispersion` も保存します。再実行には同じビルドを推奨します。
+
+```bash
+openTsiolkovsky-cli run examples/SS-520-4/ss520_4.json -o out/first
+openTsiolkovsky-cli run out/first/config.resolved.json -o out/replay
+openTsiolkovsky-cli diff out/first out/replay --check
+```
 
 ## `trajectory.csv`
 
@@ -44,6 +69,7 @@
 ```jsonc
 {
   "name": "SS-520-4",
+  "termination": { "reason": "impact", "time_s": 1882.79 },
   "flight_time_s": 1882.79,               // 最後の行の時刻
   "impact": { "time_s": 1882.79, "latitude_deg": 28.44, "longitude_deg": 142.51, "speed_mps": 271.3 },
   "maxima": {
@@ -58,11 +84,19 @@
                    "speed_earth_mps", "speed_inertial_mps", "position_eci_m", "velocity_eci_mps", "orbit" },
   "events": [ ... ],                       // 下記
   "bodies": [ { "id": "stage1", "kind": "stage", "stage": 1, "release_time_s": 31.7, "mass_kg": 1123.4,
-                "impact": { ... } }, ... ]
+                "termination": { "reason": "impact", "time_s": ... }, "impact": { ... } }, ... ]
 }
 ```
 
-着地しない物体の `impact` は `null` です。
+本体と各 `bodies[]` の `termination.time_s` は打ち上げから追跡終了までの秒数です。追跡を省略した場合は分離時刻になります。着地イベントがなければ `impact` は `null` です。発射直後に地表付近で計算を打ち切った場合も含みます。
+
+| `termination.reason` | 意味 |
+| --- | --- |
+| `impact` | 着地イベントを検出 |
+| `simulation_time_limit` | 本体が設定終了時刻に到達 |
+| `propagation_time_limit` | 分離物が追跡上限（分離後10,800秒）に到達 |
+| `skipped_non_positive_mass` | 分離時質量が正でないため追跡を省略 |
+| `skipped_no_iip` | 分離時に瞬間落下予測点を求められず追跡を省略。軌道投入の成否は判定しません |
 
 ### イベント（`events`）
 
@@ -80,6 +114,15 @@
 | `jettison` | 投棄物の切り離し |
 | `apogee` | 対地の鉛直速度が上向きから下向きに変わった瞬間 |
 | `impact` | 着地 |
+
+### `events.csv`
+
+イベントがない場合もヘッダーがあります。任意の `body` と `orbit_json` は該当しない場合は空欄です。`orbit_json` はCSVリーダーで列を取り出した後にJSONとして読めます。分離物の追跡結果は `summary.bodies` を参照してください。
+
+```csv
+kind,stage,time_s,altitude_m,latitude_deg,longitude_deg,downrange_m,speed_earth_mps,speed_inertial_mps,mach,dynamic_pressure_pa,mass_kg,body,orbit_json
+ignition,1,0.0,0.0,35.0,139.0,0.0,0.0,381.3,0.0,0.0,1000.0,,
+```
 
 ### 軌道要素（`orbit`）
 
@@ -113,6 +156,15 @@ openTsiolkovsky-cli monte-carlo CONFIG -n 500 --dispersion examples/dispersion.j
 - `montecarlo_cases.csv`: 1 行 1 ケース。`case`、引いた値（上の数値キーと同じ列名。段ごとに引いたときは `stage<N>_thrust_percent` なども）、`max_altitude_m`、物体ごとの `<id>_impact_time_s` / `_impact_latitude_deg` / `_impact_longitude_deg`（着地しなければ空欄）
 - `montecarlo_summary.json`: `cases`、`failed_cases`、`seed`、`dispersion`、物体ごとの `statistics`（落下数、平均落下点、南北・東西の標準偏差、1σ 誤差楕円の長径・短径・長軸の方位、95 % と 99 % の楕円（2 次元正規分布でその確率を含む楕円。1σ の 2.448 倍と 3.035 倍）、平均点からの最大のずれ）
 
+### 失敗ケースの診断
+
+`completed_cases + failed_cases = cases` です。`failure_reasons` は理由ごとの件数、`failures` はCSVの0始まりの `case` 番号をキーとする理由の一覧です。失敗ケースの最大高度と落下点は空欄で、落下点の統計には含めません。統計の `cases` は全試行数です。終了時刻まで着地しなかっただけのケースは失敗に含めません。
+
+- `invalid_stage_mass` は分散適用後の区間質量が非正または非有限の場合です。
+- `invalid_separation_time` は分離時刻が不正、または設定された投棄時刻以前になる場合です。
+- `empty_trajectory` は本体の時系列が空の場合です。
+- `non_finite_state` は本体または分離物の記録した状態に非有限値がある場合です。
+
 ## 表示名と計算区間番号
 
-CSV・イベントの `stage` と分離物ID（`stage1`、`stage2_fairing` など）は、従来どおり計算区間の1始まりの番号です。実機の段数・段名とは必ずしも一致しません。設定の `presentation` と投棄物の `display_name` はWebとKMLでの表示名に使い、ソルバーの数値・列名・列順・イベント・分離物IDを変更しません。Webでは燃焼継続を指定した区間境界に一致する計算上の停止・点火表示を省略することがありますが、CLI/WASMの生イベントは保持されます。
+CSV・イベントの `stage` と分離物ID（`stage1`、`stage2_fairing` など）は、従来どおり計算区間の1始まりの番号です。実機の段数・段名とは必ずしも一致しません。設定の `presentation` と投棄物の `display_name` はCLIの人向け表示（英語）、WebとKMLでの表示名に使い、ソルバーの数値・列名・列順・イベント・分離物IDを変更しません。Webでは燃焼継続を指定した区間境界に一致する計算上の停止・点火表示を省略することがありますが、CLI/WASMの生イベントは保持されます。

@@ -75,6 +75,8 @@ B=./target/release/openTsiolkovsky-cli
 | --- | --- |
 | `$B run CONFIG [-o DIR] [--json]` | 飛ばして `DIR`（既定 `output`）に結果を書く。`--json` で結果を 1 つの JSON で標準出力に |
 | `$B monte-carlo CONFIG [-n N] [--dispersion FILE] [--seed S] [-o DIR] [--json]` | 分散解析 |
+| `$B diff BASE CURRENT [--check] [--json]` | 保存した計算結果を比較 |
+| `$B convergence CONFIG [--check] [--json]` | 積分設定と出力間隔に対する数値の変化を調べる |
 | `$B validate CONFIG [--json]` | 飛ばさずに設定を確かめる |
 | `$B schema [config\|dispersion]` | 設定ファイル／分散ファイルの JSON Schema |
 | `$B convert LEGACY.json [-o OUT.json] [--json]` | 旧C++版の `param_*.json` を変換（CSV は読み込んで埋め込み） |
@@ -88,7 +90,7 @@ B=./target/release/openTsiolkovsky-cli
 | 値 | 意味 |
 | --- | --- |
 | 0 | 成功（`validate` では設定が有効） |
-| 1 | ファイルの読み書きの失敗など |
+| 1 | ファイルの読み書きの失敗、または `--check` で不合格 |
 | 2 | コマンドライン引数の誤り |
 | 3 | 設定が JSON として読めない、または検証エラー |
 
@@ -124,6 +126,8 @@ B=./target/release/openTsiolkovsky-cli
 
 無効なときは `"valid": false` で、`errors` と `warnings` に `{ "path", "message" }` が並び、終了ステータスは 3 です。
 
+`run` と `monte-carlo` の保存先には `--auto-dir`、`--no-clobber`、`--no-files` のいずれかを指定できます。`--no-files` なら `files` は返りません。[保存と再実行](output.md#出力先の管理と再実行)も参照してください。
+
 ### `run --json`
 
 ```bash
@@ -137,6 +141,7 @@ $B run minimal.json -o out/run1 --json --trajectory-points 3
   "summary": {
     "name": "minimal",
     "flight_time_s": 148.93,
+    "termination": { "reason": "impact", "time_s": 148.93 },
     "impact": { "time_s": 148.93, "latitude_deg": 35.0, "longitude_deg": 138.99997, "speed_mps": 40.15 },
     "maxima": {
       "altitude_m": { "value": 5383.5, "time_s": 27.78 },
@@ -154,7 +159,8 @@ $B run minimal.json -o out/run1 --json --trajectory-points 3
     "bodies": []
   },
   "warnings": [],
-  "files": { "trajectory": "out/run1/trajectory.csv", "summary": "out/run1/summary.json", "bodies": [] },
+  "files": { "trajectory": "out/run1/trajectory.csv", "summary": "out/run1/summary.json", "bodies": [],
+             "config": "out/run1/config.resolved.json", "manifest": "out/run1/manifest.json", "events": "out/run1/events.csv" },
   "trajectory": [
     { "time_s": 0.0, "...": "..." },
     {
@@ -174,7 +180,20 @@ $B run minimal.json -o out/run1 --json --trajectory-points 3
 
 ### `monte-carlo --json`
 
-`status`、`name`、`cases`、`failed_cases`、`seed`、`dispersion`、`statistics`（物体ごとの平均落下点・誤差楕円。[出力ファイル](output.md#モンテカルロ)）、`warnings`、`files` を返します。
+`status`、`name`、`cases`、`completed_cases`、`failed_cases`、`failure_reasons`、`failures`、`seed`、`dispersion`、`statistics`（物体ごとの平均落下点・誤差楕円。[出力ファイル](output.md#モンテカルロ)）、`warnings`、`files` を返します。
+
+### `diff` と `convergence`（CLIのみ）
+
+```bash
+$B diff out/first out/replay --json --check
+$B convergence examples/momo.json --abs-tol 0.01 --rel-tol 0.0001 --json --check
+```
+
+どちらも `status: "ok"` は検査の実行成功を表し、判定は `passed` で確認します。`--check` があると不合格時にレポートを出した上で終了コード1を返します。許容差は有限かつ非負です。数値差の判定式は `|a-b| <= abs_tol + rel_tol × max(|a|, |b|)` で、絶対許容差の単位は各項目に従います。
+
+- `diff` は結果ディレクトリ同士、または概要JSON同士を比較します。ディレクトリでは設定・版・実行条件も調べ、記録時刻・所要時間・ファイル一覧・設定ハッシュは除きます。時系列CSVは読みません。既定は完全一致で、許容差を指定しても設定・実行条件・件数は厳密に比較します。イベントは区間・種類・物体名と出現順、分離物はIDで対応付けます。
+- `convergence` は元の設定、積分を細かくした2段階、さらに出力間隔を半分にした計4回を実行します。RK4は出力間隔を上限に刻みを半減、RK45は積分の絶対・相対許容誤差を各段階で10分の1にします。`runs[].metrics` に本体の終了高度・速度、最高高度、最大動圧、イベント時刻、本体と分離物の終了理由・時刻を記録します。隣り合う試行すべてが許容差内で、RK45の許容誤差を超えた最小刻みでの強制受理がなければ合格です。既定は `abs_tol=0.01`、`rel_tol=0.0001` です。これは選択した指標の感度検査で、物理モデルの妥当性や誤差上限を保証しません。
+- `comparisons[]` は `name`、`passed`、`differences` を持ちます。各差分は対応付け後の `path`、`kind`（`added`、`removed`、`changed`）、`before`、`after`、数値同士なら `delta`（後−前）を含みます。
 
 ## MCP サーバー
 

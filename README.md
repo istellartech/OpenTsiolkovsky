@@ -28,7 +28,10 @@ Download the archive for your machine from [Releases](https://github.com/istella
 ```bash
 B=./openTsiolkovsky-cli                          # or ./target/release/openTsiolkovsky-cli
 
-$B run examples/momo.json -o out/momo            # trajectory.csv, summary.json, bodies/*.csv
+$B run examples/momo.json -o out/momo            # trajectories, events, summary, resolved config and manifest
+$B run out/momo/config.resolved.json -o out/replay
+$B diff out/momo out/replay --check
+$B convergence examples/momo.json --check
 $B monte-carlo examples/SS-520-4/ss520_4.json -n 500 -o out/ss520
 $B validate my_rocket.json                       # check a configuration without flying it
 ```
