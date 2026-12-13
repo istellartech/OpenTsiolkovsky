@@ -8,6 +8,7 @@ import {
   Cartesian3,
   Color,
   ConstantProperty,
+  EllipsoidalOccluder,
   Entity,
   HeadingPitchRange,
   HorizontalOrigin,
@@ -208,6 +209,25 @@ function createViewer(container: HTMLElement, basemap: Basemap, theme: Theme): V
   if (scene.moon) scene.moon.show = false
   viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
   return viewer
+}
+
+// Markers bypass depth testing so their outlines and offset labels don't clip
+// into the ground. Test their anchors against the globe instead, at actual altitude.
+function applyMarkerVisibility(viewer: Viewer) {
+  const horizon = new EllipsoidalOccluder(viewer.scene.globe.ellipsoid, viewer.camera.positionWC)
+  const scratch = new Cartesian3()
+  for (const entity of viewer.entities.values) {
+    const { position, point, label } = entity
+    if (!position || (!point && !label)) continue
+    const visible = new CallbackProperty((time) => {
+      const camera = viewer.camera.positionWC
+      if (!Cartesian3.equals(camera, horizon.cameraPosition)) horizon.cameraPosition = camera
+      const anchor = position.getValue(time, scratch)
+      return !!anchor && horizon.isPointVisible(anchor)
+    }, false)
+    if (point) point.show = visible
+    if (label) label.show = visible
+  }
 }
 
 interface Built {
@@ -749,6 +769,7 @@ export default function Globe({
     const built = recordedPath
       ? buildRecordedPath(viewer, recordedPath, recordedReference, () => recordedTimeRef.current)
       : buildScene(viewer, track!, reference, layers, dispersion)
+    applyMarkerVisibility(viewer)
     builtRef.current = built
 
     // Only move the camera when the flight itself moved somewhere else;
