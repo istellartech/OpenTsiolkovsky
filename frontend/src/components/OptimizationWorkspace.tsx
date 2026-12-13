@@ -92,7 +92,7 @@ export function OptimizationWorkspace({
   const lang = useLang(),
     opt = useOptimization()
   const [view, setView] = useState<Pane>('setup')
-  const [resultTab, setResultTab] = useState<ResultTab>('charts')
+  const [resultTab, setResultTab] = useState<ResultTab>('trajectory')
   const showResults = useCallback(() => setView('results'), [])
   const showHistory = useCallback(() => setView('history'), [])
   const historyOpen = view === 'history'
@@ -356,7 +356,7 @@ export function OptimizationWorkspace({
     const guess = seed ? warmStartGuess(seed, check.input) : null
     const solveRaw = guess ? withInitialGuess(raw, guess) : raw
     if (opt.run(solveRaw, draft.context)) {
-      setResultTab('charts')
+      setResultTab('trajectory')
       setRunningInput(guess ? (JSON.parse(solveRaw) as OptimizationInput) : check.input)
       showResults()
       setNotice(null)
@@ -422,7 +422,7 @@ export function OptimizationWorkspace({
         })
       } else {
         opt.adopt(createOptimizationRun(data.result, 'import', data.context))
-        setResultTab('charts')
+        setResultTab('trajectory')
         showResults()
         setNotice({
           text: tr(
@@ -618,7 +618,7 @@ export function OptimizationWorkspace({
         <div className={cn(optFrame, 'flex min-h-[52px] items-center gap-2 py-1.5 max-sm:px-2')}>
           <OptTabs
             label={tr('最適化の作業', 'Optimization workspace')}
-            className="min-w-0 rounded-lg bg-surface-2 p-1 [&_button]:min-w-16 [&_button]:max-sm:px-2"
+            className="[&_button]:min-w-16 [&_button]:max-sm:px-2"
             value={view}
             onChange={setView}
             options={[
@@ -887,7 +887,7 @@ export function OptimizationWorkspace({
             onSimulate={openInSimulation}
             onClearComparison={() => {
               opt.clearComparison()
-              setResultTab('charts')
+              setResultTab('trajectory')
             }}
             running={opt.running}
             saved={saved}
@@ -915,7 +915,7 @@ export function OptimizationWorkspace({
                   savedIds.current.add(record.id)
                   setSaved((old) => ({ ...old, [record.id]: 'saved' }))
                   opt.adopt(record)
-                  setResultTab('charts')
+                  setResultTab('trajectory')
                   showResults()
                 })
               }

@@ -138,23 +138,19 @@ export function OptTabs<T extends string>({
   options,
   onChange,
   label,
-  variant = 'pill',
   className,
 }: {
   value: T
   options: { value: T; label: string; disabled?: boolean }[]
   onChange: (v: T) => void
   label: string
-  /** `underline`: a flat tab row like the simulation's panels */
-  variant?: 'pill' | 'underline'
   className?: string
 }) {
-  const underline = variant === 'underline'
   return (
     <div
       role="tablist"
       aria-label={label}
-      className={cn('scroll-quiet flex overflow-x-auto', underline ? 'gap-0' : 'gap-1', className)}
+      className={cn('scroll-quiet flex min-w-0 gap-1 overflow-x-auto rounded-lg bg-surface-2 p-1', className)}
       onKeyDown={(event) => {
         const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]:not(:disabled)'))
         const index = tabs.indexOf(document.activeElement as HTMLButtonElement)
@@ -165,6 +161,7 @@ export function OptTabs<T extends string>({
         if (event.key === 'End') next = tabs.length - 1
         if (next !== null) {
           event.preventDefault()
+          event.stopPropagation()
           tabs[next]?.focus()
           tabs[next]?.click()
         }
@@ -180,19 +177,12 @@ export function OptTabs<T extends string>({
           disabled={option.disabled}
           className={cn(
             'whitespace-nowrap text-[12px] font-medium transition-colors disabled:opacity-40',
-            underline
-              ? cn('relative h-10 px-2.5', value === option.value ? 'text-ink' : 'text-ink-3 hover:text-ink')
-              : cn(
-                  'rounded-[6px] px-3 py-1.5',
-                  value === option.value
-                    ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--line)]'
-                    : 'text-ink-3 hover:bg-surface-2 hover:text-ink',
-                ),
+            'rounded-[6px] px-3 py-1.5',
+            value === option.value ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--line)]' : 'text-ink-3 hover:bg-surface hover:text-ink',
           )}
           onClick={() => onChange(option.value)}
         >
           {option.label}
-          {underline && value === option.value ? <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-ink" /> : null}
         </button>
       ))}
     </div>

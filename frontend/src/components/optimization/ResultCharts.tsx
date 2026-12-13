@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { OptimizationResult } from '../../lib/optimization'
 import { multiStageSeries, phaseLimit, sampleIndexAt, type ResultSample, type ResultSeries } from '../../lib/optimization-series'
 import { fmt } from '../../lib/format'
@@ -17,13 +17,20 @@ function eventName(kind: string, stage: number) {
       : tr('衛星分離', 'Payload deployment')
 }
 
+interface TimeRange {
+  ascentOnly: boolean
+  onAscentOnly: (value: boolean) => void
+}
+
 /** All result charts with a shared time cursor; the reference run is overlaid in gray. */
 export function ResultCharts({
   result,
   reference,
   cursor,
   onCursor,
-}: {
+  ascentOnly,
+  onAscentOnly,
+}: TimeRange & {
   result: OptimizationResult
   reference?: OptimizationResult | null
   cursor: number
@@ -32,7 +39,17 @@ export function ResultCharts({
   const series = useMemo(() => multiStageSeries(result), [result])
   const ref = useMemo(() => (reference ? multiStageSeries(reference) : null), [reference])
   if (!series) return <SingleStageCharts result={result} cursor={cursor} onCursor={onCursor} />
-  return <MultiCharts result={result} s={series} ref_={ref} cursor={cursor} onCursor={onCursor} />
+  return (
+    <MultiCharts
+      ascentOnly={ascentOnly}
+      onAscentOnly={onAscentOnly}
+      result={result}
+      s={series}
+      ref_={ref}
+      cursor={cursor}
+      onCursor={onCursor}
+    />
+  )
 }
 
 function MultiCharts({
@@ -41,7 +58,9 @@ function MultiCharts({
   ref_,
   cursor,
   onCursor,
-}: {
+  ascentOnly,
+  onAscentOnly,
+}: TimeRange & {
   result: OptimizationResult
   s: ResultSeries
   ref_: ResultSeries | null
@@ -99,8 +118,7 @@ function MultiCharts({
   // A long coast before the final burn squeezes the ascent; offer a view up to it.
   const longCoast = s.phases.filter((ph) => !ph.powered && ph.end - ph.start > 120).sort((a, b) => b.end - b.start - (a.end - a.start))[0]
   const ascentEnd = longCoast ? longCoast.start + Math.min(60, (longCoast.end - longCoast.start) * 0.1) : null
-  const [range, setRange] = useState<'all' | 'ascent'>('all')
-  const tMax = range === 'ascent' && ascentEnd !== null ? ascentEnd : undefined
+  const tMax = ascentOnly && ascentEnd !== null ? ascentEnd : undefined
   const common = { bands, markers, cursor, onCursor, xLabel: xT, xMax: tMax }
   const downrangeMax = tMax === undefined ? undefined : s.samples[sampleIndexAt(s.samples, tMax)].downrangeKm
   const value = (v: number, d: number, unit: string) => `T+${fmt(cursor, 0)}s  ${fmt(v, d)} ${unit}`
@@ -109,25 +127,10 @@ function MultiCharts({
   return (
     <div className="space-y-2">
       {ascentEnd !== null ? (
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="text-ink-3">{tr('表示範囲', 'Time range')}</span>
-          {(
-            [
-              ['all', tr(`全体（0〜${fmt(s.final, 0)} s）`, `All (0–${fmt(s.final, 0)} s)`)],
-              ['ascent', tr(`上昇部分（0〜${fmt(ascentEnd, 0)} s）`, `Ascent (0–${fmt(ascentEnd, 0)} s)`)],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={range === id}
-              onClick={() => setRange(id)}
-              className={`rounded-[6px] border px-2.5 py-1.5 ${range === id ? 'border-ink bg-ink text-surface' : 'border-line hover:bg-surface-2'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-xs text-ink-2">
+          <input type="checkbox" checked={ascentOnly} onChange={(e) => onAscentOnly(e.target.checked)} className="accent-[var(--signal)]" />
+          {tr(`上昇部分だけ表示（0〜${fmt(ascentEnd, 0)} s）`, `Show ascent only (0–${fmt(ascentEnd, 0)} s)`)}
+        </label>
       ) : null}
       <div className="grid gap-2 @min-[760px]:grid-cols-2">
         <OptChart

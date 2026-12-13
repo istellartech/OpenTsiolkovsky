@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { CircleAlert, CircleCheck, MoreHorizontal, Rocket } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from 'react'
+import { CircleAlert, CircleCheck, MoreHorizontal, Rocket, Globe as GlobeIcon, LineChart, Rows2, X } from 'lucide-react'
 import { tr, useLang } from '../../lib/i18n'
 import { fileBase, saveFile } from '../../lib/download'
 import { fmt } from '../../lib/format'
@@ -13,7 +13,7 @@ import type { ConstraintView } from '../../lib/optimization-constraints'
 import { pointOnPath } from '../../lib/globe-path'
 import { SequenceTimeline } from './SequenceTimeline'
 import { OptGroup, OptTabs, RunBadges } from './controls'
-import { optButton, optInput, optPrimary, optAccent, optBody, optFrame } from './styles'
+import { optButton, optInput, optPrimary, optAccent, optBody } from './styles'
 import { Menu } from '../Header'
 import { ConstraintReport, LimitingConstraints, useConstraintViews } from './ConstraintReport'
 import { ResultCharts } from './ResultCharts'
@@ -28,7 +28,8 @@ import { SplitView, useSplitRatio } from '../SplitView'
 const Globe = lazy(() => import('../Globe'))
 const number = (v: number | null | undefined, digits = 3) =>
   v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: digits })
-export type ResultTab = 'charts' | 'map' | 'split' | 'sequence' | 'checks' | 'compare' | 'diagnostics'
+export type ResultTab = 'trajectory' | 'sequence' | 'checks' | 'compare'
+type Layout = 'charts' | 'map' | 'split'
 
 export function OptimizationResults({
   runs,
@@ -69,7 +70,20 @@ export function OptimizationResults({
     reference = runs[1]
   const [player] = useState(createPlayback)
   const time = usePlayback((s) => s.t, player)
-  usePlayerKeys(undefined, active && !!run, player)
+  const [ascentOnly, setAscentOnly] = useState(false)
+  const [layout, setLayout] = useState<Layout>('charts')
+  const scroll = useRef<HTMLDivElement>(null)
+  const [details, setDetails] = useState(false)
+  const playingView = active && tab === 'trajectory' && !details
+  usePlayerKeys(undefined, playingView && !!run, player)
+  useLayoutEffect(() => {
+    scroll.current?.scrollTo({ top: 0 })
+  }, [tab, layout])
+  const showCharts = () => {
+    setAscentOnly(false)
+    setLayout('charts')
+    setTab('trajectory')
+  }
   const setCursor = useCallback((t: number) => player.seek(t), [player])
   const split = useSplitRatio('ot.optimization.split', 0.5)
   const [showCase, setShowCase] = useState(false)
@@ -113,8 +127,8 @@ export function OptimizationResults({
     return () => player.pause()
   }, [player, timeline])
   useEffect(() => {
-    if (!active) player.pause()
-  }, [active, player])
+    if (!playingView) player.pause()
+  }, [playingView, player])
   if (progress || !result)
     return (
       <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
@@ -138,7 +152,7 @@ export function OptimizationResults({
     const t = checkTime(result, v.check)
     if (t !== null) {
       setCursor(t)
-      setTab('charts')
+      showCharts()
     }
   }
   const canLocate = (v: ConstraintView) => checkTime(result, v.check) !== null
@@ -177,32 +191,26 @@ export function OptimizationResults({
         )}
       </div>
     ) : null
+  const charts = (
+    <ResultCharts
+      result={result}
+      reference={reference?.result}
+      cursor={time}
+      onCursor={setCursor}
+      ascentOnly={ascentOnly}
+      onAscentOnly={setAscentOnly}
+    />
+  )
   const failedCount = views.filter((v) => !v.check.passed).length
-  // Map views fill the panel; the others scroll under the summary.
-  const fills = tab === 'split' || tab === 'map'
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
-      <ResultTabBar
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'charts', label: tr('グラフ', 'Charts') },
-          { value: 'map', label: tr('地図', 'Map'), disabled: !mapPath },
-          { value: 'split', label: tr('分割', 'Split'), disabled: !mapPath },
-          { value: 'sequence', label: tr('飛行・質量', 'Sequence and mass'), disabled: !hasPath },
-          { value: 'checks', label: `${tr('条件の確認', 'Checks')}${failedCount ? ` · ${failedCount}` : ''}` },
-          ...(reference ? [{ value: 'compare' as const, label: tr('比較', 'Compare') }] : []),
-          ...(tab === 'diagnostics' ? [{ value: 'diagnostics' as const, label: tr('計算詳細', 'Solver') }] : []),
-        ]}
-      />
       {showCase && run.context ? <CaseDetails context={run.context} onClose={() => setShowCase(false)} /> : null}
-      <div
-        className={cn(
-          optBody,
-          'flex min-h-0 flex-1 flex-col gap-3 @max-[780px]:px-3',
-          fills ? 'max-w-none overflow-hidden py-3 sm:py-3' : 'scroll-quiet overflow-y-auto',
-        )}
-      >
+      {details && (
+        <DiagnosticsDialog onClose={() => setDetails(false)}>
+          <Diagnostics result={result} memoryBytes={memoryBytes} />
+        </DiagnosticsDialog>
+      )}
+      <div ref={scroll} className={cn(optBody, 'scroll-quiet flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto @max-[780px]:px-3')}>
         <Verdict
           result={result}
           run={run}
@@ -211,9 +219,8 @@ export function OptimizationResults({
           running={running}
           onRefine={onRefine}
           onSimulate={hasPath ? onSimulate : undefined}
-          onDiagnostics={() => setTab('diagnostics')}
+          onDiagnostics={() => setDetails(true)}
           onCase={run.context ? () => setShowCase(true) : undefined}
-          compact={fills}
           note={
             running
               ? tr(
@@ -228,31 +235,46 @@ export function OptimizationResults({
                 : null
           }
         />
-        {tab === 'charts' || tab === 'sequence' ? (
-          <LimitingConstraints canLocate={canLocate} views={views} onLocate={hasPath ? locate : undefined} />
-        ) : null}
-        {timeline && tab !== 'split' && tab !== 'checks' && tab !== 'compare' && tab !== 'diagnostics' ? (
-          <div className="shrink-0 overflow-hidden rounded-[8px] border border-line">
-            <PlaybackBar track={timeline} player={player} />
-          </div>
-        ) : null}
-        {tab === 'charts' ? <ResultCharts result={result} reference={reference?.result} cursor={time} onCursor={setCursor} /> : null}
-        {tab === 'map' ? <div className="min-h-0 flex-1">{renderMap()}</div> : null}
-        {tab === 'split' && timeline ? (
-          <div className="flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-[8px] border border-line">
-            <SplitView
-              ratio={split.ratio}
-              onRatio={split.setRatio}
-              top={renderMap(true)}
-              bar={<PlaybackBar track={timeline} player={player} />}
-              bottom={
-                <div className="scroll-quiet h-full overflow-y-auto p-2">
-                  <ResultCharts result={result} reference={reference?.result} cursor={time} onCursor={setCursor} />
-                </div>
-              }
-            />
-          </div>
-        ) : null}
+        <div className="sticky top-0 z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[9px] border border-line bg-surface p-1.5">
+          <OptTabs<ResultTab>
+            value={tab}
+            onChange={setTab}
+            label={tr('結果の表示', 'Result views')}
+            className="@max-[620px]:w-full @max-[620px]:[&_button]:flex-1 @max-[620px]:[&_button]:px-1 @max-[390px]:[&_button]:text-[11px] @max-[390px]:[&_button]:whitespace-normal"
+            options={[
+              { value: 'trajectory', label: tr('軌道', 'Trajectory') },
+              { value: 'sequence', label: tr('飛行・質量', 'Flight & mass'), disabled: !hasPath },
+              { value: 'checks', label: tr('検証', 'Checks') + (failedCount ? ' · ' + failedCount : '') },
+              ...(reference ? [{ value: 'compare' as const, label: tr('比較', 'Compare') }] : []),
+            ]}
+          />
+          {tab === 'trajectory' && mapPath && <LayoutSwitch layout={layout} onChange={setLayout} canSplit={!!timeline} />}
+        </div>
+        {tab === 'trajectory' && (
+          <>
+            {timeline && (
+              <div className="shrink-0 overflow-hidden rounded-[8px] border border-line">
+                <PlaybackBar track={timeline} player={player} />
+              </div>
+            )}
+            {layout === 'charts' && !hasPath && !validation?.trajectory && (
+              <p className="text-center text-sm text-ink-2">{tr('表示できる軌道データがありません。', 'No trajectory data available.')}</p>
+            )}
+            {layout === 'charts' && charts}
+            {layout === 'map' && <div className="min-h-[340px] flex-1">{renderMap()}</div>}
+            {layout === 'split' && (
+              <div className="flex min-h-[400px] flex-1 flex-col overflow-hidden rounded-[8px] border border-line">
+                <SplitView
+                  ratio={split.ratio}
+                  onRatio={split.setRatio}
+                  top={renderMap(true)}
+                  bar={null}
+                  bottom={<div className="scroll-quiet h-full overflow-y-auto p-2">{charts}</div>}
+                />
+              </div>
+            )}
+          </>
+        )}
         {tab === 'sequence' ? (
           <>
             <OptGroup title={tr('飛行シーケンス', 'Flight sequence')}>
@@ -261,7 +283,7 @@ export function OptimizationResults({
                 actual
                 onSelect={(i) => {
                   setCursor(phases[i].start)
-                  setTab('charts')
+                  showCharts()
                 }}
               />
             </OptGroup>
@@ -270,35 +292,70 @@ export function OptimizationResults({
         ) : null}
         {tab === 'checks' ? (
           <>
+            <LimitingConstraints canLocate={canLocate} views={views} onLocate={hasPath ? locate : undefined} />
             <ConstraintReport canLocate={canLocate} views={views} onLocate={hasPath ? locate : undefined} />
             {multi?.unevaluated_constraints.length ? <Unevaluated items={multi.unevaluated_constraints} /> : null}
           </>
         ) : null}
         {tab === 'compare' && reference ? <Comparison a={run} b={reference} onClear={onClearComparison} /> : null}
-        {tab === 'diagnostics' ? <Diagnostics result={result} memoryBytes={memoryBytes} /> : null}
       </div>
     </div>
   )
 }
 
-function ResultTabBar({
-  value,
-  onChange,
-  options,
-}: {
-  value: ResultTab
-  onChange: (tab: ResultTab) => void
-  options: { value: ResultTab; label: string; disabled?: boolean }[]
-}) {
+function LayoutSwitch({ layout, onChange, canSplit }: { layout: Layout; onChange: (layout: Layout) => void; canSplit: boolean }) {
+  const options = [
+    ['charts', LineChart, tr('グラフ', 'Charts')],
+    ['map', GlobeIcon, tr('3D地図', '3D map')],
+    ['split', Rows2, tr('分割', 'Split')],
+  ] as const
   return (
-    <div className="shrink-0 border-b border-line bg-surface @max-[510px]:[&_button]:px-1.5 @max-[510px]:[&_button]:text-[11px]">
-      <div className={cn(optFrame, 'px-1.5 sm:px-3.5 @max-[780px]:px-1.5')}>
-        <OptTabs value={value} onChange={onChange} options={options} label={tr('結果の表示', 'Result views')} variant="underline" />
-      </div>
-    </div>
+    <fieldset className="flex min-w-0 gap-1 @max-[620px]:w-full">
+      <legend className="sr-only">{tr('軌道の表示方法', 'Trajectory layout')}</legend>
+      {options.map(([id, Icon, label]) => (
+        <label key={id} className="flex @max-[620px]:flex-1">
+          <input
+            type="radio"
+            name="optimization-layout"
+            className="peer sr-only"
+            checked={id === layout}
+            disabled={id === 'split' && !canSplit}
+            onChange={() => onChange(id)}
+          />
+          <span className="flex min-h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent px-2 text-xs text-ink-2 hover:bg-surface-2 peer-checked:border-signal/30 peer-checked:bg-signal/10 peer-checked:text-signal peer-focus-visible:outline-2 peer-focus-visible:outline-signal peer-disabled:opacity-40">
+            <Icon className="size-4" aria-hidden />
+            {label}
+          </span>
+        </label>
+      ))}
+    </fieldset>
   )
 }
-
+function DiagnosticsDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    el?.showModal()
+    return () => el?.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-label={tr('計算詳細', 'Solver details')}
+      onCancel={onClose}
+      className="m-auto max-h-[90dvh] w-[min(96vw,1040px)] rounded-xl border border-line bg-bg text-ink backdrop:bg-black/35"
+    >
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-4 py-2">
+        <h2 className="text-base font-semibold">{tr('計算詳細', 'Solver details')}</h2>
+        <button type="button" className={optButton} onClick={onClose}>
+          <X className="size-4" />
+          {tr('閉じる', 'Close')}
+        </button>
+      </div>
+      <div className="p-3">{children}</div>
+    </dialog>
+  )
+}
 function Verdict({
   result,
   run,
@@ -308,7 +365,6 @@ function Verdict({
   onSimulate,
   onDiagnostics,
   onCase,
-  compact,
   note,
   running,
 }: {
@@ -320,8 +376,6 @@ function Verdict({
   onSimulate?: (result: OptimizationResult) => void
   onDiagnostics: () => void
   onCase?: () => void
-  /** Headline only (the map views need the room) */
-  compact?: boolean
   note: string | null
   running: boolean
 }) {
@@ -365,7 +419,7 @@ function Verdict({
             '最適化は収束しましたが、独立に積分し直すと一部の条件がわずかに満たされませんでした。計算メッシュを細かくして再実行してください。',
             'The optimization converged, but an independent reintegration slightly violates some limits. Re-run with a finer mesh.',
           )
-        : tr('独立検証で不合格の項目があります。「条件の確認」を見てください。', 'Independent validation failed; see “Checks”.')
+        : tr('独立検証で不合格の項目があります。「検証」を確認してください。', 'Independent validation failed; see “Checks”.')
       : null
   const kpis: { label: string; value: string; unit: string }[] = []
   if (multi) {
@@ -428,7 +482,7 @@ function Verdict({
         <div className="flex min-w-[min(100%,16rem)] flex-1 items-center gap-2">
           {ok ? <CircleCheck className="h-5 w-5 shrink-0 text-[var(--ok)]" /> : <CircleAlert className="h-5 w-5 shrink-0 text-danger" />}
           <div className="min-w-0">
-            <h3 className="text-balance break-words text-[16px] font-semibold leading-snug">{headline}</h3>
+            <h3 className="text-balance break-words text-[15px] @min-[500px]:text-[16px] font-semibold leading-snug">{headline}</h3>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-3">
               <RunBadges converged={result.converged} validation={v?.status} />
               <span className="min-w-0 truncate">
@@ -439,7 +493,7 @@ function Verdict({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {!ok && meshFailure && result.converged ? (
             <button type="button" className={optPrimary} disabled={running} onClick={() => onRefine(result)}>
               {tr('メッシュを細かくして再実行', 'Re-run with a finer mesh')}
@@ -477,7 +531,7 @@ function Verdict({
           />
         </div>
       </div>
-      {kpis.length && !compact ? (
+      {kpis.length ? (
         <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 border-t border-line/70 pt-1.5">
           {kpis.map((k) => (
             <div key={k.label} className="flex min-w-0 items-baseline gap-1.5">
@@ -674,22 +728,19 @@ function Comparison({ a, b, onClear }: { a: OptimizationRun; b: OptimizationRun;
       note={
         compatible
           ? tr(
-              '物理条件は同じです（メッシュ・初期推定・ソルバー設定のみ異なる）。グラフの灰色破線が比較対象です。',
-              'Same physical problem (only mesh, guess or solver settings differ). The gray dashed lines in the charts are the reference.',
+              '物理条件は同じです（メッシュ・初期推定・ソルバー設定のみ異なる）。',
+              'Same physical problem (only mesh, guess or solver settings differ).',
             )
-          : tr(
-              '物理条件（機体・目標・制約）が異なります。グラフの灰色破線が比較対象です。',
-              'The physical problem differs (vehicle, target or limits). The gray dashed lines in the charts are the reference.',
-            )
+          : tr('物理条件（機体・目標・制約）が異なります。', 'The physical problem differs (vehicle, target or limits).')
       }
     >
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-[12px]">
+        <table className="w-full table-fixed text-left text-xs [overflow-wrap:anywhere] @max-[600px]:block @max-[600px]:[&_thead]:block @max-[600px]:[&_tbody]:block @max-[600px]:[&_tr]:grid @max-[600px]:[&_tr]:grid-cols-2 @max-[600px]:[&_tr]:py-1.5 @max-[600px]:[&_td]:p-1 @max-[600px]:[&_th]:p-1">
           <thead>
             <tr>
-              <th className="p-2" />
+              <th className="p-2 @max-[600px]:hidden" />
               {[a, b].map((record, index) => (
-                <th key={record.id} className="min-w-44 p-2 align-top">
+                <th key={record.id} scope="col" className="p-2 align-top">
                   <span className="block text-[10px] font-normal text-ink-3">
                     {index === 0 ? tr('表示中', 'Shown') : tr('比較対象', 'Reference')}
                   </span>
@@ -702,7 +753,9 @@ function Comparison({ a, b, onClear }: { a: OptimizationRun; b: OptimizationRun;
           <tbody>
             {rows.map((row) => (
               <tr key={row.label} className="border-t border-line">
-                <th className="p-2 font-normal text-ink-2">{row.label}</th>
+                <th scope="row" className="p-2 font-normal text-ink-2 @max-[600px]:col-span-2">
+                  {row.label}
+                </th>
                 <td className="num p-2">{row.read(a.result)}</td>
                 <td className="num p-2">{row.read(b.result)}</td>
               </tr>

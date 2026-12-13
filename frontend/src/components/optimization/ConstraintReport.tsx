@@ -91,6 +91,8 @@ export function ConstraintReport({
   canLocate?: (v: ConstraintView) => boolean
 }) {
   const [onlyFailed, setOnlyFailed] = useState(false)
+  if (!views.length)
+    return <p className="text-center text-sm text-ink-2">{tr('個別の検証項目はありません。', 'No individual checks available.')}</p>
   const failures = views.filter((v) => !v.check.passed).length
   return (
     <div className="space-y-3">
