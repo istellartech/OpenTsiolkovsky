@@ -29,12 +29,7 @@ export function OptimizationEditor({
   if (!isRocketInput(p)) return <BenchmarkFields input={input} onJson={onJson} />
   return (
     <div className="space-y-3">
-      {section === 'mission' ? (
-        <>
-          <OptText path="problem.vehicle.name" label={tr('ケース名', 'Case name')} value={p.vehicle.name} />
-          <MissionFields p={p} />
-        </>
-      ) : null}
+      {section === 'mission' ? <MissionFields p={p} /> : null}
       {section === 'vehicle' ? <VehicleFields p={p} /> : null}
       {section === 'sequence' ? <SequenceFields p={p} /> : null}
       {section === 'constraints' ? <ConstraintFields p={p} /> : null}
@@ -58,22 +53,6 @@ export function OptimizationEditor({
         </details>
       ) : null}
     </div>
-  )
-}
-
-function Step({ n, title, note, children }: { n: number; title: string; note?: ReactNode; children: ReactNode }) {
-  return (
-    <OptGroup
-      title={
-        <span className="flex items-center gap-2">
-          <span className="num flex h-4.5 w-4.5 items-center justify-center rounded-full bg-ink text-[10px] text-surface">{n}</span>
-          {title}
-        </span>
-      }
-      note={note}
-    >
-      {children}
-    </OptGroup>
   )
 }
 
@@ -114,22 +93,8 @@ function RangeField({
 
 function MissionFields({ p }: { p: Rocket }) {
   return (
-    <Step
-      n={1}
-      title={tr('目標と発射地点', 'Target and launch site')}
-      note={
-        p.kind === 'multi_stage'
-          ? tr(
-              '衛星分離直後に、指定した高度の円軌道・傾斜角に入れる中で、衛星の質量が最大になる飛び方を求めます。',
-              'Find the flight that delivers the heaviest satellite into the specified circular orbit and inclination.',
-            )
-          : tr(
-              '指定した頂点高度まで運べる追加ペイロードが最大になる飛び方を求めます。',
-              'Find the flight that carries the most additional payload to the specified apogee.',
-            )
-      }
-    >
-      <div className="grid gap-x-3 gap-y-2 @min-[380px]:grid-cols-2">
+    <OptGroup className="[&_label]:text-xs [&_input]:min-h-9" title={tr('目標と発射地点', 'Target and launch site')}>
+      <div className="grid gap-3 @min-[320px]:grid-cols-2">
         {p.kind === 'multi_stage' ? (
           <>
             <OptNumber
@@ -178,26 +143,23 @@ function MissionFields({ p }: { p: Rocket }) {
         {p.kind === 'multi_stage' ? (
           <RangeField
             path="problem.net_payload_kg"
-            className="@min-[380px]:col-span-2"
+            className="@min-[320px]:col-span-2"
             label={tr('衛星質量を探す範囲', 'Satellite mass search range')}
             value={p.net_payload_kg}
             unit="kg"
-            hint={tr(
-              'PAF（衛星分離機構）は含まない。結果が端に張り付いたら広げる。',
-              'Excludes the payload adapter. Widen it if the result sits at an end.',
-            )}
+            hint={tr('衛星分離機構（PAF）を除く。', 'Excludes the payload adapter.')}
           />
         ) : (
           <RangeField
             path="problem.additional_payload_kg"
-            className="@min-[380px]:col-span-2"
+            className="@min-[320px]:col-span-2"
             label={tr('追加ペイロードを探す範囲', 'Additional payload search range')}
             value={p.additional_payload_kg}
             unit="kg"
           />
         )}
       </div>
-    </Step>
+    </OptGroup>
   )
 }
 
@@ -270,8 +232,7 @@ function VehicleFields({ p }: { p: Rocket }) {
       ]
   const stages = metrics.stages
   return (
-    <Step
-      n={2}
+    <OptGroup
       title={tr('機体', 'Vehicle')}
       note={
         multi
@@ -350,7 +311,7 @@ function VehicleFields({ p }: { p: Rocket }) {
           <VehicleSummary p={p} />
         </div>
       </div>
-    </Step>
+    </OptGroup>
   )
 }
 
@@ -374,7 +335,7 @@ function Derived({ label, values, warn }: { label: string; values: string[]; war
   )
 }
 
-export function VehicleSummary({ p }: { p: Rocket }) {
+export function VehicleSummary({ p, onEdit }: { p: Rocket; onEdit?: () => void }) {
   const m = vehicleMetrics(p)
   const parts =
     p.kind === 'multi_stage'
@@ -388,8 +349,19 @@ export function VehicleSummary({ p }: { p: Rocket }) {
           { label: tr('追加ペイロード（初期推定）', 'Extra payload (guess)'), value: m.payload, color: 'var(--ok)' },
         ]
   return (
-    <aside className="rounded-[8px] border border-line bg-surface-2 p-3 text-[12px]">
-      <p className="text-[11px] text-ink-3">{tr('全備質量（打上げ時）', 'Launch mass')}</p>
+    <aside className="rounded-[9px] border border-line bg-surface p-4 text-[12px]">
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="text-[13px] font-semibold">{tr('機体と質量', 'Vehicle and mass')}</h3>
+        {onEdit && (
+          <button type="button" className="text-xs font-medium text-signal hover:underline" onClick={onEdit}>
+            {tr('機体を編集', 'Edit vehicle')} →
+          </button>
+        )}
+      </div>
+      <div className="mb-3">
+        <OptText path="problem.vehicle.name" label={tr('ケース名', 'Case name')} value={p.vehicle.name} />
+      </div>
+      <p className="text-[11px] text-ink-3">{tr('打上げ時の全備質量（初期推定）', 'Launch mass (initial guess)')}</p>
       <p className="num text-[22px] font-medium">
         {fmt(m.launchMass / 1000, 2)} <span className="text-[12px] font-normal text-ink-3">t</span>
       </p>
@@ -495,8 +467,7 @@ function DurationControl({ path, value, fixedOnly }: { path: string; value: Boun
 function SequenceFields({ p }: { p: Rocket }) {
   const phases = phaseViews(p)
   return (
-    <Step
-      n={3}
+    <OptGroup
       title={tr('飛行シーケンス', 'Flight sequence')}
       note={tr(
         '各区間の時間です。「範囲で最適化」にした区間は、範囲の中で最適な長さを求めます。帯の長さは初期推定の値です。',
@@ -537,7 +508,7 @@ function SequenceFields({ p }: { p: Rocket }) {
           />
         </div>
       )}
-    </Step>
+    </OptGroup>
   )
 }
 

@@ -28,7 +28,7 @@ import { SplitView, useSplitRatio } from '../SplitView'
 const Globe = lazy(() => import('../Globe'))
 const number = (v: number | null | undefined, digits = 3) =>
   v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: digits })
-export type ResultTab = 'charts' | 'map' | 'split' | 'sequence' | 'checks' | 'compare' | 'diagnostics' | 'history'
+export type ResultTab = 'charts' | 'map' | 'split' | 'sequence' | 'checks' | 'compare' | 'diagnostics'
 
 export function OptimizationResults({
   runs,
@@ -42,10 +42,9 @@ export function OptimizationResults({
   saved,
   memoryBytes,
   active = true,
-  selectedTab,
-  onTab,
-  history,
-  historyCount,
+  selectedTab: tab,
+  onTab: setTab,
+  onSetup,
   progress,
 }: {
   runs: OptimizationRun[]
@@ -60,19 +59,14 @@ export function OptimizationResults({
   saved: Record<string, string>
   memoryBytes: number | null
   active?: boolean
-  selectedTab?: ResultTab
-  onTab?: (tab: ResultTab) => void
-  /** The saved-runs list, shown as the last tab */
-  history: ReactNode
-  historyCount: number
+  selectedTab: ResultTab
+  onTab: (tab: ResultTab) => void
+  onSetup: () => void
   /** Shown instead of the result while a solve is running */
   progress?: ReactNode
 }) {
   const run = runs[0],
     reference = runs[1]
-  const [localTab, setLocalTab] = useState<ResultTab>('charts')
-  const tab = selectedTab ?? localTab
-  const setTab = onTab ?? setLocalTab
   const [player] = useState(createPlayback)
   const time = usePlayback((s) => s.t, player)
   usePlayerKeys(undefined, active && !!run, player)
@@ -121,47 +115,23 @@ export function OptimizationResults({
   useEffect(() => {
     if (!active) player.pause()
   }, [active, player])
-  const historyTab = { value: 'history' as const, label: `${tr('保存した実行', 'Saved runs')} · ${historyCount}` }
-  if (!result || tab === 'history' || progress) {
-    const shown = tab === 'history' ? 'history' : progress ? 'progress' : 'empty'
+  if (progress || !result)
     return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <ResultTabBar
-          value={shown === 'history' ? 'history' : 'charts'}
-          onChange={setTab}
-          options={[
-            {
-              value: 'charts',
-              label: progress ? tr('実行中…', 'Running…') : result ? tr('結果', 'Result') : tr('結果', 'Result'),
-            },
-            historyTab,
-          ]}
-        />
-        <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-3">
-          {shown === 'history' ? (
-            history
-          ) : shown === 'progress' ? (
-            progress
-          ) : (
-            <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-line bg-surface px-5 py-10 text-center">
-              <h3 className="text-[15px] font-medium">{tr('軌道最適化を始める', 'Start an optimization')}</h3>
-              <p className="mt-2 max-w-md text-[12px] leading-relaxed text-ink-2">
-                {tr(
-                  '目標と機体を確認し、画面上部の「最適化を実行」を押してください。結果と検証内容がここに表示されます。',
-                  'Check the target and vehicle, then select Run optimization above. Results and validation will appear here.',
-                )}
+      <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+        <div className="mx-auto max-w-[1140px]">
+          {progress ?? (
+            <div className="py-12 text-center">
+              <p className="mb-4 text-sm text-ink-2">
+                {running ? tr('準備中…', 'Preparing…') : tr('まだ結果はありません', 'No result yet')}
               </p>
-              {historyCount ? (
-                <button type="button" className={cn(optButton, 'mt-4')} onClick={() => setTab('history')}>
-                  {tr(`保存した実行を開く（${historyCount}件）`, `Open saved runs (${historyCount})`)}
-                </button>
-              ) : null}
+              <button className={optButton} type="button" onClick={onSetup}>
+                {tr('条件設定に戻る', 'Back to setup')}
+              </button>
             </div>
           )}
         </div>
       </div>
     )
-  }
   const currentPoint = mapPath ? pointOnPath(mapPath.points, time) : null
   const stale = draftIncomplete || !currentInput || requestFingerprint(currentInput) !== requestFingerprint(result.input)
   const locate = (v: ConstraintView) => {
@@ -218,12 +188,11 @@ export function OptimizationResults({
         options={[
           { value: 'charts', label: tr('グラフ', 'Charts') },
           { value: 'map', label: tr('地図', 'Map'), disabled: !mapPath },
-          { value: 'split', label: tr('地図＋グラフ', 'Map + charts'), disabled: !mapPath },
-          { value: 'sequence', label: tr('シーケンス・質量', 'Sequence and mass'), disabled: !hasPath },
+          { value: 'split', label: tr('分割', 'Split'), disabled: !mapPath },
+          { value: 'sequence', label: tr('飛行・質量', 'Sequence and mass'), disabled: !hasPath },
           { value: 'checks', label: `${tr('条件の確認', 'Checks')}${failedCount ? ` · ${failedCount}` : ''}` },
           ...(reference ? [{ value: 'compare' as const, label: tr('比較', 'Compare') }] : []),
-          { value: 'diagnostics', label: tr('計算の詳細', 'Solver details') },
-          historyTab,
+          { value: 'diagnostics', label: tr('計算詳細', 'Solver') },
         ]}
       />
       {showCase && run.context ? <CaseDetails context={run.context} onClose={() => setShowCase(false)} /> : null}
@@ -315,7 +284,7 @@ function ResultTabBar({
   options: { value: ResultTab; label: string; disabled?: boolean }[]
 }) {
   return (
-    <div className="shrink-0 border-b border-line bg-surface px-1.5">
+    <div className="shrink-0 border-b border-line bg-surface px-1.5 @max-[510px]:[&_button]:px-1.5 @max-[510px]:[&_button]:text-[11px]">
       <OptTabs value={value} onChange={onChange} options={options} label={tr('結果の表示', 'Result views')} variant="underline" />
     </div>
   )
@@ -360,11 +329,13 @@ function Verdict({
       )
       return ok ? text : tr(`暫定：${text}`, `Provisional: ${text}`)
     }
-    if (flight && p.kind === 'single_stage')
-      return tr(
-        `追加ペイロード ${fmt(flight.mass_ledger.additional_payload_kg, 2)} kg で 頂点${fmt(p.target_apogee_altitude_m / 1000, 1)} km へ`,
+    if (flight && p.kind === 'single_stage') {
+      const text = tr(
+        `追加搭載量 ${fmt(flight.mass_ledger.additional_payload_kg, 2)} kg · 頂点高度 ${fmt(p.target_apogee_altitude_m / 1000, 1)} km`,
         `${fmt(flight.mass_ledger.additional_payload_kg, 2)} kg extra payload to a ${fmt(p.target_apogee_altitude_m / 1000, 1)} km apogee`,
       )
+      return ok ? text : tr(`暫定：${text}`, `Provisional: ${text}`)
+    }
     return tr(`目的値 ${number(result.solution?.objective, 8)}`, `Objective ${number(result.solution?.objective, 8)}`)
   })()
   const advice = !result.converged
@@ -390,7 +361,6 @@ function Verdict({
     const maxQ = Math.max(...multi.samples.map((s) => s.dynamic_pressure_pa))
     const maxG = Math.max(...multi.samples.map((s) => s.specific_force_m_s2)) / 9.80665
     kpis.push(
-      { label: tr('正味衛星質量', 'Net satellite'), value: fmt(multi.net_payload_kg, 1), unit: 'kg' },
       { label: tr('全備質量', 'Launch mass'), value: fmt(multi.initial_total_mass_kg / 1000, 2), unit: 't' },
       {
         label: tr('ペイロード比', 'Payload fraction'),
@@ -407,7 +377,6 @@ function Verdict({
     )
   } else if (flight) {
     kpis.push(
-      { label: tr('追加ペイロード', 'Extra payload'), value: fmt(flight.mass_ledger.additional_payload_kg, 2), unit: 'kg' },
       { label: tr('打上げ質量', 'Launch mass'), value: fmt(flight.mass_ledger.initial_total_kg, 1), unit: 'kg' },
       { label: tr('終端時刻', 'Final time'), value: fmt(flight.final_time_s, 1), unit: 's' },
     )
@@ -447,7 +416,7 @@ function Verdict({
         <div className="flex min-w-[min(100%,16rem)] flex-1 items-center gap-2">
           {ok ? <CircleCheck className="h-5 w-5 shrink-0 text-[var(--ok)]" /> : <CircleAlert className="h-5 w-5 shrink-0 text-danger" />}
           <div className="min-w-0">
-            <h3 className="break-words text-[14px] font-semibold leading-snug">{headline}</h3>
+            <h3 className="text-balance break-words text-[15px] font-semibold leading-snug">{headline}</h3>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-3">
               <Badge ok={result.converged} label={result.converged ? tr('収束', 'Converged') : tr('未収束', 'Not converged')} />
               <Badge
@@ -480,12 +449,12 @@ function Verdict({
               className={optButton}
               onClick={() => onSimulate(result)}
               title={tr(
-                '最適解の姿勢・燃焼時刻・ペイロードを設定した機体を軌道計算で開きます（風・分散の評価に使えます）。',
+                '最適解の姿勢・燃焼時刻・ペイロードを設定した機体を詳細分析で開きます（風・分散の評価に使えます）。',
                 'Opens a vehicle with the optimized attitude, burn times and payload in the simulation (for wind and dispersion studies).',
               )}
             >
               <Rocket className="h-3.5 w-3.5" />
-              {tr('軌道計算で開く', 'Open in simulation')}
+              {tr('詳細分析で開く', 'Open in analysis')}
             </button>
           ) : null}
           <Menu

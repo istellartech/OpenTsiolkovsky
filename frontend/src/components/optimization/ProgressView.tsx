@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Square } from 'lucide-react'
 import type { LiveProgress } from '../../hooks/useOptimization'
 import type { OptimizationInput } from '../../lib/optimization-input'
 import { isRocketInput } from '../../lib/optimization-input'
@@ -7,7 +6,6 @@ import { fmt } from '../../lib/format'
 import { tr } from '../../lib/i18n'
 import { cssVar } from '../../lib/theme'
 import { CHART_HEIGHT, CHART_HEIGHT_LARGE, OptChart, type OptSeries } from './OptChart'
-import { optButton } from './styles'
 import { cn } from '../../lib/cn'
 
 const MU = 3.986004418e14
@@ -51,12 +49,10 @@ export function ProgressView({
   live,
   input,
   status,
-  onCancel,
 }: {
   live: LiveProgress
   input: OptimizationInput | null
   status: 'loading' | 'solving'
-  onCancel: () => void
 }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -76,7 +72,7 @@ export function ProgressView({
   const recent = live.iterations.slice(-12)
   const stage = last ? solverStage(Math.min(...recent.map((r) => r.primal_infeasibility)), tolerance, last.restoration) : null
   const colors = useMemo(
-    () => ({ signal: cssVar('--signal'), ink3: cssVar('--ink-3'), danger: cssVar('--danger'), s2: cssVar('--stage-2') }),
+    () => ({ signal: cssVar('--signal'), ink3: cssVar('--ink-3'), residual: cssVar('--stage-1'), s2: cssVar('--stage-2') }),
     [],
   )
   const trajectory = useMemo(() => {
@@ -136,7 +132,7 @@ export function ProgressView({
       {
         label: tr('最適性の残差', 'Optimality residual'),
         points: it.map((r) => ({ x: r.iteration, y: r.dual_infeasibility })),
-        color: colors.s2,
+        color: colors.residual,
       },
       {
         label: tr('収束の許容値', 'Tolerance'),
@@ -185,10 +181,6 @@ export function ProgressView({
                 )}
             </p>
           </div>
-          <button type="button" className={cn(optButton, 'lg:hidden')} onClick={onCancel}>
-            <Square className="h-3.5 w-3.5" />
-            {tr('中断', 'Cancel')}
-          </button>
         </div>
         <div className="mt-2">
           <div className="flex justify-between text-[10px] text-ink-3">
@@ -260,10 +252,7 @@ export function ProgressView({
           xLabel={tr('地表距離 [km]', 'Ground distance [km]')}
           series={trajectory}
           height={CHART_HEIGHT_LARGE}
-          note={tr(
-            '赤：最新の反復の軌道、灰色：以前の反復。反復ごとに軌道が目標へ近づく様子です。',
-            'Red: latest iteration; gray: earlier ones. Watch the trajectory move toward the target.',
-          )}
+          note={tr('青が最新、灰色が過去の反復です。', 'Blue shows the latest iteration, gray the previous ones.')}
         />
         <OptChart
           title={tr('速度の変化', 'Speed evolution')}
@@ -272,10 +261,7 @@ export function ProgressView({
           series={speed}
           digits={3}
           height={CHART_HEIGHT_LARGE}
-          note={tr(
-            '最後に目標の円軌道速度（青破線）へ届けば投入できます。',
-            'Insertion requires reaching the circular speed (blue dashed).',
-          )}
+          note={orbit ? tr('破線は目標高度での円軌道速度です。', 'Dashed line shows circular speed at the target altitude.') : undefined}
         />
         <OptChart
           title={tr('収束の進み具合', 'Convergence')}
@@ -300,8 +286,8 @@ export function ProgressView({
       </div>
       <p className="text-[11px] leading-relaxed text-ink-3">
         {tr(
-          'グラフはソルバーが最後に評価した点を約0.25秒ごとに表示しています。途中の軌道は運動方程式をまだ満たしていない（区間のつなぎ目がずれている）ことがあり、近地点・遠地点は終端の状態だけから計算した値です。制約違反が上下に振れるのはこの解法では普通です。完了後に、最適化した制御を独立に積分し直して合否を判定します。',
-          'Charts show the solver’s most recently evaluated point about every 0.25 s. Intermediate trajectories may not satisfy the equations of motion yet (segments may not join), and perigee/apogee come from the final state alone. The violation oscillating up and down is normal for this method. After the solve, the controls are reintegrated independently to judge the result.',
+          '途中の軌道は暫定値です。計算後に独立した再積分で目標と制約を検証します。',
+          'Intermediate trajectories are provisional. Independent reintegration checks the final trajectory against the target and limits.',
         )}
       </p>
     </div>

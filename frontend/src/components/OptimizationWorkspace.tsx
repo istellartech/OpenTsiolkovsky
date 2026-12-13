@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownToLine, Maximize2, Minimize2, X } from 'lucide-react'
+import { ArrowDownToLine, PanelLeft, Play, Square, X } from 'lucide-react'
 import { useOptimization } from '../hooks/useOptimization'
 import { useLatest } from '../hooks/useLatest'
 import { tr, useLang } from '../lib/i18n'
@@ -47,12 +47,12 @@ import {
 import { OptimizationEditor, VehicleSummary } from './optimization/OptimizationEditor'
 import { OptimizationHistory } from './optimization/OptimizationHistory'
 import { OptimizationResults, type ResultTab } from './optimization/OptimizationResults'
-import { WorkspaceNav } from './WorkspaceNav'
+import { SetupNav, MissionOverview, MissionLinks } from './optimization/Setup'
 import { OptTabs } from './optimization/controls'
-import { IconButton } from './primitives'
+
 import { OptimizationEditorContext } from './optimization/editor-context'
 import { ProgressView } from './optimization/ProgressView'
-import { optButton } from './optimization/styles'
+import { optButton, optPrimary } from './optimization/styles'
 import { cn } from '../lib/cn'
 import { caseFile, editCase, newCase, type CaseContext } from '../lib/case'
 import type { OptimizationControls } from '../lib/workspace'
@@ -60,8 +60,8 @@ import { commit, initHistory, redo, undo } from '../lib/history'
 import { useUndoKeys } from '../hooks/useUndoKeys'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 
-/** On phones and tablets one pane is shown at a time; desktops show both. */
-type Pane = 'setup' | 'results'
+/** On desktop, the editor can also stay beside a result. */
+type Pane = 'setup' | 'results' | 'history'
 /** Draft preset id of an input converted from the simulation's vehicle. */
 const FROM_SIMULATION = 'simulation'
 
@@ -91,15 +91,9 @@ export function OptimizationWorkspace({
     opt = useOptimization()
   const [view, setView] = useState<Pane>('setup')
   const [resultTab, setResultTab] = useState<ResultTab>('charts')
-  /** Bring the result (not the saved-runs list) into view. */
-  const showResults = useCallback(() => {
-    setView('results')
-    setResultTab((t) => (t === 'history' ? 'charts' : t))
-  }, [])
-  const showHistory = useCallback(() => {
-    setView('results')
-    setResultTab('history')
-  }, [])
+  const showResults = useCallback(() => setView('results'), [])
+  const showHistory = useCallback(() => setView('history'), [])
+  const historyOpen = view === 'history'
   const [draftHistory, setDraftHistory] = useState(() =>
     initHistory<OptimizationDraft>({
       raw: optimizationPresets[DEFAULT_OPTIMIZATION_PRESET],
@@ -132,7 +126,7 @@ export function OptimizationWorkspace({
     [],
   )
   const desktop = useMediaQuery('(min-width: 1024px)')
-  const [expanded, setExpanded] = useState(false)
+  const [sideBySide, setSideBySide] = useState(false)
   useUndoKeys(undoDraft, redoDraft, active && !opt.running)
   const latestDraft = useLatest(draft)
   const touched = useRef(false),
@@ -361,6 +355,7 @@ export function OptimizationWorkspace({
     const guess = seed ? warmStartGuess(seed, check.input) : null
     const solveRaw = guess ? withInitialGuess(raw, guess) : raw
     if (opt.run(solveRaw, draft.context)) {
+      setResultTab('charts')
       setRunningInput(guess ? (JSON.parse(solveRaw) as OptimizationInput) : check.input)
       showResults()
       setNotice(null)
@@ -395,7 +390,7 @@ export function OptimizationWorkspace({
     loadInput(JSON.stringify(converted.value, null, 2), FROM_SIMULATION, 'mission', converted.context)
     setNotice({
       text: tr(
-        `軌道計算の機体「${simConfig.name}」を読み込みました。目標・制約は${keep ? '編集中の設定' : '例題'}を基に、機体に合わせて調整しています（詳細を確認してください）。`,
+        `「${simConfig.name}」を取り込みました。${keep ? '編集中の設定' : '例題'}から調整した目標と制約を確認してください。`,
         `Loaded the simulation vehicle “${simConfig.name}”. The target and limits start from ${keep ? 'the current settings' : 'the example'}, adjusted to the vehicle (see the details).`,
       ),
       error: false,
@@ -426,6 +421,7 @@ export function OptimizationWorkspace({
         })
       } else {
         opt.adopt(createOptimizationRun(data.result, 'import', data.context))
+        setResultTab('charts')
         showResults()
         setNotice({
           text: tr(
@@ -462,7 +458,7 @@ export function OptimizationWorkspace({
     }
   }
   const statusLabels = {
-    idle: ready ? tr('実行の準備ができました', 'Ready to run') : tr('入力を確認してください', 'Review the input'),
+    idle: ready ? tr('実行可能', 'Ready') : tr('入力を確認してください', 'Review the input'),
     loading: tr('最適化WASMを読み込み中…', 'Loading optimizer WASM…'),
     solving: tr('最適化を計算中（完了後に独立検証）', 'Optimizing (independent check follows)'),
     done:
@@ -478,7 +474,7 @@ export function OptimizationWorkspace({
     cancelled: tr('中断しました（途中解は保存されません）', 'Cancelled (no intermediate solution saved)'),
     error: tr('入力・実行エラー', 'Input or execution error'),
   }
-  const controlsActions = useLatest({ run, cancel: opt.cancel, importFromSimulation, importFile, loadInput, undoDraft, redoDraft })
+  const controlsActions = useLatest({ run, importFromSimulation, importFile, loadInput, undoDraft, redoDraft })
   const [fallbackContext] = useState(() => newCase(input ? inputTitle(input) : 'Optimization'))
   const caseContext = draft.context ?? fallbackContext
   useEffect(() => {
@@ -488,6 +484,8 @@ export function OptimizationWorkspace({
         !event.defaultPrevented &&
         active &&
         ready &&
+        !importing &&
+        !historyOpen &&
         !opt.running &&
         (event.ctrlKey || event.metaKey) &&
         event.key === 'Enter' &&
@@ -499,23 +497,20 @@ export function OptimizationWorkspace({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, ready, opt.running, controlsActions])
+  }, [active, ready, importing, historyOpen, opt.running, controlsActions])
   const contextRef = useLatest(caseContext)
   const inputRef = useLatest(input)
   const latestRun = useLatest(latest)
   useEffect(() => {
+    const presets = rocketPresetOptions()
     onControls({
       context: caseContext,
       running: opt.running,
       status: statusLabels[opt.status],
-      iteration: opt.progress?.iteration ?? null,
-      issueCount: issues.length,
-      presets: rocketPresetOptions(),
+      presetLabel: presets.find((option) => option.id === draft.preset)?.label,
+      presets,
       hasResult: !!latest,
       resultPassed: !!latest?.result.converged && latest.result.validation?.status === 'passed',
-      ready: ready && !importing,
-      run: () => controlsActions.current.run(),
-      cancel: () => controlsActions.current.cancel(),
       fromSimulation: () => controlsActions.current.importFromSimulation(),
       preset: (id) => controlsActions.current.loadInput(optimizationPresets[id as OptimizationPresetId], id),
       showResults,
@@ -550,9 +545,9 @@ export function OptimizationWorkspace({
   }, [
     onControls,
     draft.context,
+    draft.preset,
     opt.running,
     opt.status,
-    opt.progress?.iteration,
     ready,
     importing,
     issues.length,
@@ -561,15 +556,12 @@ export function OptimizationWorkspace({
     draftHistory.future.length,
     lang,
   ])
+  const resultOpen = view === 'results'
+  const paired = desktop && sideBySide && resultOpen
+  const rocket = input && isRocketInput(input.problem) ? input.problem : null
   return (
     <section
       aria-label={tr('軌道最適化', 'Trajectory optimization')}
-      onKeyDown={(event) => {
-        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.nativeEvent.isComposing && ready && !opt.running) {
-          event.preventDefault()
-          run()
-        }
-      }}
       onDragEnter={(event) => {
         if (Array.from(event.dataTransfer.types).includes('Files')) event.stopPropagation()
       }}
@@ -631,162 +623,214 @@ export function OptimizationWorkspace({
           </button>
         </div>
       ) : null}
+      <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-2 py-1.5 sm:px-5">
+        <OptTabs
+          label={tr('最適化の作業', 'Optimization workspace')}
+          className="min-w-0 rounded-lg bg-surface-2 p-1 [&_button]:max-sm:px-2"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'setup', label: tr('条件設定', 'Setup') },
+            {
+              value: 'results',
+              label: opt.running ? tr('計算中', 'Progress') : tr('結果', 'Results'),
+              disabled: !latest && !opt.running && !resultOpen,
+            },
+            { value: 'history', label: tr('履歴', 'History') },
+          ]}
+        />
+        {desktop && resultOpen && (
+          <button
+            type="button"
+            aria-pressed={paired}
+            onClick={() => setSideBySide((v) => !v)}
+            className={cn(optButton, paired && 'border-signal text-signal')}
+          >
+            <PanelLeft className="size-4" />
+            {tr('設定を並べる', 'Show settings')}
+          </button>
+        )}
+        <span
+          className={cn(
+            'ml-auto hidden truncate text-xs',
+            (!historyOpen || opt.running) && 'sm:block',
+            issues.length ? 'text-danger' : 'text-ink-2',
+          )}
+          role="status"
+        >
+          {issues.length ? tr(issues.length + ' 件の入力エラー', issues.length + ' input errors') : statusLabels[opt.status]}
+          {opt.running && opt.progress && ' · ' + opt.progress.iteration}
+        </span>
+        <button
+          type="button"
+          className={cn(
+            opt.running ? optButton : optPrimary,
+            'ml-auto shrink-0 sm:ml-1 max-sm:px-2',
+            historyOpen && !opt.running && 'hidden',
+          )}
+          disabled={!opt.running && (!ready || importing)}
+          title={opt.running ? statusLabels[opt.status] : tr('最適化を実行 (⌘/Ctrl+Enter)', 'Run optimization (⌘/Ctrl+Enter)')}
+          onClick={() => (opt.running ? opt.cancel() : run())}
+        >
+          {opt.running ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
+          {opt.running ? (
+            tr('中断', 'Cancel')
+          ) : (
+            <>
+              <span className="max-sm:hidden">{tr('最適化を実行', 'Run optimization')}</span>
+              <span className="sm:hidden">{tr('実行', 'Run')}</span>
+            </>
+          )}
+        </button>
+      </div>
       <div className="flex min-h-0 flex-1">
         <aside
           ref={editor}
           className={cn(
-            '@container scroll-quiet shrink-0 overflow-y-auto border-r border-line bg-surface-2',
-            desktop ? (expanded ? 'w-[min(70vw,900px)]' : 'w-[400px]') : view === 'setup' ? 'w-full' : 'hidden',
+            '@container scroll-quiet overflow-y-auto',
+            paired ? 'w-[400px] shrink-0 border-r border-line' : view === 'setup' ? 'w-full' : 'hidden',
           )}
         >
-          <div className="sticky top-0 z-20 flex items-center border-b border-line bg-surface pl-1.5 pr-1">
-            <OptTabs
-              className="min-w-0 flex-1"
-              variant="underline"
-              value={section}
-              onChange={onSection}
-              label={tr('設定項目', 'Settings sections')}
-              options={[
-                { value: 'mission', label: tr('目標・概要', 'Mission') },
-                { value: 'vehicle', label: tr('機体', 'Vehicle') },
-                { value: 'sequence', label: tr('飛行', 'Flight') },
-                { value: 'constraints', label: tr('拘束条件', 'Constraints') },
-                { value: 'numerics', label: tr('詳細', 'Advanced') },
-                { value: 'json', label: 'JSON' },
-              ]}
-            />
-            {desktop ? (
-              <IconButton
-                label={expanded ? tr('設定欄を狭める', 'Narrow the settings') : tr('設定欄を広げる', 'Widen the settings')}
-                onClick={() => setExpanded((v) => !v)}
-              >
-                {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-              </IconButton>
-            ) : null}
-          </div>
-          <div className="space-y-3 p-3">
-            {issues.length ? (
-              <section className="rounded-[8px] border border-danger/25 bg-danger/5 p-3" aria-label={tr('入力の問題', 'Input issues')}>
-                <p className="text-[12px] font-medium text-danger">
-                  {tr(`${issues.length}件の入力を確認してください`, `${issues.length} input issues to review`)}
-                </p>
-                <ul className="mt-2 space-y-1">
-                  {issues.slice(0, 6).map((issue, i) => (
-                    <li key={`${issue.path}-${i}`}>
+          <div className="mx-auto max-w-[1180px] @min-[900px]:grid @min-[900px]:grid-cols-[176px_minmax(0,1fr)] @min-[900px]:gap-6 @min-[900px]:px-6 @min-[900px]:py-6">
+            <SetupNav section={section} onSection={onSection} issues={issues} />
+            <div className="min-w-0 space-y-4 p-3 @min-[600px]:p-5 @min-[900px]:p-0">
+              {section === 'mission' && rocket && (
+                <MissionOverview
+                  p={rocket}
+                  source={simConfig.name}
+                  onImport={importFromSimulation}
+                  disabled={opt.running || importing || !hydrated}
+                />
+              )}
+              {issues.length ? (
+                <section className="rounded-[8px] border border-danger/25 bg-danger/5 p-3" aria-label={tr('入力の問題', 'Input issues')}>
+                  <p className="text-[12px] font-medium text-danger">
+                    {tr(`${issues.length}件の入力を確認してください`, `${issues.length} input issues to review`)}
+                  </p>
+                  <ul className="mt-2 space-y-1">
+                    {issues.slice(0, 6).map((issue, i) => (
+                      <li key={`${issue.path}-${i}`}>
+                        <button
+                          type="button"
+                          onClick={() => focusIssue(issue)}
+                          className="block max-w-full break-words py-1 text-left text-[11px] text-danger underline underline-offset-2"
+                        >
+                          {issue.message}
+                          {issue.path ? <span className="ml-1 text-danger/70">({issue.path})</span> : null}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+              {section === 'json' ? (
+                <section className="space-y-3 rounded-[9px] border border-line bg-surface p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-[14px] font-semibold">{tr('全入力JSON（SI単位）', 'Full input JSON (SI units)')}</h3>
+                    <div className="flex gap-2">
                       <button
                         type="button"
-                        onClick={() => focusIssue(issue)}
-                        className="block max-w-full break-words py-1 text-left text-[11px] text-danger underline underline-offset-2"
+                        className={optButton}
+                        onClick={() =>
+                          saveFile(`${fileBase(input ? inputTitle(input) : 'optimization')}_input.json`, draft.raw, 'application/json')
+                        }
                       >
-                        {issue.message}
-                        {issue.path ? <span className="ml-1 text-danger/70">({issue.path})</span> : null}
+                        <ArrowDownToLine className="h-3.5 w-3.5" />
+                        {tr('入力を保存', 'Save input')}
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-            {section === 'json' ? (
-              <section className="space-y-3 rounded-[9px] border border-line bg-surface p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-[14px] font-semibold">{tr('全入力JSON（SI単位）', 'Full input JSON (SI units)')}</h3>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      className={optButton}
-                      onClick={() =>
-                        saveFile(`${fileBase(input ? inputTitle(input) : 'optimization')}_input.json`, draft.raw, 'application/json')
-                      }
-                    >
-                      <ArrowDownToLine className="h-3.5 w-3.5" />
-                      {tr('入力を保存', 'Save input')}
-                    </button>
-                    <button type="button" className={optButton} disabled={!input} onClick={() => onSection('mission')}>
-                      {tr('フォームに戻る', 'Back to the form')}
-                    </button>
+                      <button type="button" className={optButton} disabled={!input} onClick={() => onSection('mission')}>
+                        {tr('フォームに戻る', 'Back to the form')}
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <p className="text-[11px] leading-relaxed text-ink-3">
-                  {tr(
-                    'フォームにない空力テーブルやフェーズ構成も編集できます。不正な値は実行前に検査します。',
-                    'Edit settings outside the form, such as aerodynamic tables and the phase layout. Invalid values are checked before running.',
-                  )}
-                </p>
-                <label className="block text-[11px] text-ink-2">
-                  {tr('入力JSON', 'Input JSON')}
-                  <textarea
-                    className="num mt-1 h-[min(60vh,38rem)] w-full rounded-[6px] border border-line bg-surface-2 p-3 text-[11px] text-ink"
-                    maxLength={2 * 1024 * 1024}
-                    spellCheck={false}
-                    disabled={opt.running}
-                    value={draft.raw}
-                    onChange={(event) => changeDraft((old) => ({ ...old, raw: event.target.value, fields: {}, preset: 'custom' }))}
-                  />
-                </label>
-              </section>
-            ) : input ? (
-              <OptimizationEditorContext.Provider value={ctx}>
-                <OptimizationEditor input={input} section={section} onJson={() => onSection('json')} />
-              </OptimizationEditorContext.Provider>
-            ) : (
-              <section className="rounded-[9px] border border-line bg-surface p-5">
-                <p className="text-[12px] text-ink-2">
-                  {tr(
-                    '入力をフォームに表示できません。JSONの構文と必須項目を確認するか、機体を選び直してください。',
-                    'The input cannot be shown as a form. Check its JSON syntax and required fields, or pick a vehicle again.',
-                  )}
-                </p>
-                <button type="button" className={`${optButton} mt-3`} onClick={() => onSection('json')}>
-                  {tr('JSONを編集', 'Edit JSON')}
-                </button>
-              </section>
-            )}
+                  <p className="text-[11px] leading-relaxed text-ink-3">
+                    {tr(
+                      'フォームにない空力テーブルやフェーズ構成も編集できます。不正な値は実行前に検査します。',
+                      'Edit settings outside the form, such as aerodynamic tables and the phase layout. Invalid values are checked before running.',
+                    )}
+                  </p>
+                  <label className="block text-[11px] text-ink-2">
+                    {tr('入力JSON', 'Input JSON')}
+                    <textarea
+                      className="num mt-1 h-[min(60vh,38rem)] w-full rounded-[6px] border border-line bg-surface-2 p-3 text-[11px] text-ink"
+                      maxLength={2 * 1024 * 1024}
+                      spellCheck={false}
+                      disabled={opt.running}
+                      value={draft.raw}
+                      onChange={(event) => changeDraft((old) => ({ ...old, raw: event.target.value, fields: {}, preset: 'custom' }))}
+                    />
+                  </label>
+                </section>
+              ) : input ? (
+                <OptimizationEditorContext.Provider value={ctx}>
+                  <div className={cn(section === 'mission' && rocket && 'grid items-start gap-4 @min-[780px]:grid-cols-[1.2fr_1fr]')}>
+                    <div className="min-w-0 space-y-4">
+                      <OptimizationEditor input={input} section={section} onJson={() => onSection('json')} />
+                      {section === 'mission' && rocket && <MissionLinks p={rocket} onSection={onSection} />}
+                    </div>
+                    {section === 'mission' && rocket && <VehicleSummary p={rocket} onEdit={() => onSection('vehicle')} />}
+                  </div>
+                </OptimizationEditorContext.Provider>
+              ) : (
+                <section className="rounded-[9px] border border-line bg-surface p-5">
+                  <p className="text-[12px] text-ink-2">
+                    {tr(
+                      '入力をフォームに表示できません。JSONの構文と必須項目を確認するか、機体を選び直してください。',
+                      'The input cannot be shown as a form. Check its JSON syntax and required fields, or pick a vehicle again.',
+                    )}
+                  </p>
+                  <button type="button" className={`${optButton} mt-3`} onClick={() => onSection('json')}>
+                    {tr('JSONを編集', 'Edit JSON')}
+                  </button>
+                </section>
+              )}
 
-            {section === 'mission' && input && isRocketInput(input.problem) ? (
-              <>
-                <VehicleSummary p={input.problem} />
+              {section === 'mission' && rocket ? (
                 <p className="text-[11px] text-ink-3">
                   {tr(
                     '例題の機体諸元は仮定です。空力加熱・落下域・相対分離・6自由度の姿勢運動は評価していません。',
                     'Example vehicle data are assumed. Heating, impact regions, relative separation and 6-DoF attitude motion are not evaluated.',
                   )}
                 </p>
-              </>
-            ) : null}
-            {warmAvailable ? (
-              <label className="flex min-h-10 items-start gap-2 text-[12px] text-ink-2">
-                <input
-                  type="checkbox"
-                  className="mt-1 accent-[var(--signal)]"
-                  checked={warm}
-                  disabled={opt.running}
-                  onChange={(e) => setWarm(e.target.checked)}
-                />
-                <span>
-                  {tr('前回の結果を初期値に使う', 'Start from the previous result')}
-                  <span className="block text-[11px] text-ink-3">
-                    {tr('同じシーケンスの解を使って再計算を速めます。', 'Reuse a solution with the same sequence to accelerate the solve.')}
+              ) : null}
+              {warmAvailable ? (
+                <label className="flex min-h-10 items-start gap-2 text-[12px] text-ink-2">
+                  <input
+                    type="checkbox"
+                    className="mt-1 accent-[var(--signal)]"
+                    checked={warm}
+                    disabled={opt.running}
+                    onChange={(e) => setWarm(e.target.checked)}
+                  />
+                  <span>
+                    {tr('前回の結果を初期値に使う', 'Start from the previous result')}
+                    <span className="block text-[11px] text-ink-3">
+                      {tr(
+                        '同じシーケンスの解を使って再計算を速めます。',
+                        'Reuse a solution with the same sequence to accelerate the solve.',
+                      )}
+                    </span>
                   </span>
+                </label>
+              ) : null}
+              <p className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-ink-3">
+                <span className={draftStatus === 'error' ? 'text-danger' : undefined} role="status">
+                  {draftStatus === 'saved'
+                    ? tr('下書きはこの端末に自動保存されます', 'The draft is saved on this device automatically')
+                    : draftStatus === 'error'
+                      ? tr('下書きを保存できませんでした', 'Draft storage failed')
+                      : draftStatus === 'loading' && !hydrated
+                        ? tr('下書きを復元中…', 'Restoring draft…')
+                        : tr('下書きを保存中…', 'Saving draft…')}
                 </span>
-              </label>
-            ) : null}
-            <p className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-ink-3">
-              <span className={draftStatus === 'error' ? 'text-danger' : undefined} role="status">
-                {draftStatus === 'saved'
-                  ? tr('下書きはこの端末に自動保存されます', 'The draft is saved on this device automatically')
-                  : draftStatus === 'error'
-                    ? tr('下書きを保存できませんでした', 'Draft storage failed')
-                    : draftStatus === 'loading' && !hydrated
-                      ? tr('下書きを復元中…', 'Restoring draft…')
-                      : tr('下書きを保存中…', 'Saving draft…')}
-              </span>
-              <a href={`${import.meta.env.BASE_URL}optimization/NOTICE.md`} target="_blank" rel="noreferrer" className="underline">
-                pounce / EPL-2.0
-              </a>
-            </p>
+                <a href={`${import.meta.env.BASE_URL}optimization/NOTICE.md`} target="_blank" rel="noreferrer" className="underline">
+                  pounce / EPL-2.0
+                </a>
+              </p>
+            </div>
           </div>
         </aside>
-        <main className={cn('flex min-w-0 flex-1 flex-col', !desktop && view === 'setup' && 'hidden')}>
+        <main className={cn('flex min-w-0 flex-1 flex-col', !resultOpen && 'hidden')}>
           <OptimizationResults
             key={latest?.id ?? 'empty'}
             selectedTab={resultTab}
@@ -797,23 +841,25 @@ export function OptimizationWorkspace({
             onEdit={editInput}
             onRefine={refine}
             onSimulate={openInSimulation}
-            onClearComparison={opt.clearComparison}
+            onClearComparison={() => {
+              opt.clearComparison()
+              setResultTab('charts')
+            }}
             running={opt.running}
             saved={saved}
             memoryBytes={opt.memoryBytes}
-            active={active && (desktop || view !== 'setup')}
-            historyCount={history.filter((r) => !r.archived).length}
+            active={active && resultOpen && !opt.running}
+            onSetup={() => setView('setup')}
             progress={
               opt.running && opt.live ? (
-                <ProgressView
-                  live={opt.live}
-                  input={runningInput}
-                  status={opt.status === 'loading' ? 'loading' : 'solving'}
-                  onCancel={opt.cancel}
-                />
+                <ProgressView live={opt.live} input={runningInput} status={opt.status === 'loading' ? 'loading' : 'solving'} />
               ) : undefined
             }
-            history={
+          />
+        </main>
+        {historyOpen && (
+          <main className="scroll-quiet min-w-0 flex-1 overflow-y-auto p-3 sm:p-5">
+            <div className="mx-auto max-w-[1140px]">
               <OptimizationHistory
                 runs={history}
                 loading={historyLoading}
@@ -827,6 +873,7 @@ export function OptimizationWorkspace({
                     savedIds.current.add(record.id)
                     setSaved((old) => ({ ...old, [record.id]: 'saved' }))
                     opt.adopt(record)
+                    setResultTab('charts')
                     showResults()
                   })
                 }
@@ -837,6 +884,7 @@ export function OptimizationWorkspace({
                     setSaved((old) => ({ ...old, [record.id]: 'saved' }))
                     opt.adopt(record, true)
                     setResultTab('compare')
+                    showResults()
                   })
                 }
                 onEdit={(id) =>
@@ -862,19 +910,10 @@ export function OptimizationWorkspace({
                   })
                 }
               />
-            }
-          />
-        </main>
+            </div>
+          </main>
+        )}
       </div>
-      {!desktop ? (
-        <WorkspaceNav
-          value={view === 'setup' ? 'params' : resultTab === 'history' ? null : resultTab === 'map' ? 'globe' : 'charts'}
-          onChange={(v) => {
-            setView(v === 'params' ? 'setup' : 'results')
-            if (v !== 'params') setResultTab(v === 'globe' ? 'map' : 'charts')
-          }}
-        />
-      ) : null}
     </section>
   )
 }

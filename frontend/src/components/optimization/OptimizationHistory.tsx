@@ -50,8 +50,8 @@ export function OptimizationHistory({
           <h3 className="text-[16px] font-semibold">{tr('保存した実行', 'Saved runs')}</h3>
           <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink-2">
             {tr(
-              '入力・全解・検証記録をこのブラウザのIndexedDBへ自動保存します。ページを再読込しても残ります。共有やバックアップにはケース保存を使うと変換履歴も残ります。',
-              'Inputs, full solutions and validation records are saved to this browser’s IndexedDB and survive reloads. Export a case file to retain conversion history when sharing or backing up.',
+              'このブラウザに自動保存されます。共有やバックアップには「ケース保存」を使います。',
+              'Saved in this browser. Export a case to share or back up a run.',
             )}
           </p>
         </div>

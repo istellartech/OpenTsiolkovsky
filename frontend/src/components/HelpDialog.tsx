@@ -134,8 +134,8 @@ export function HelpDialog({ onClose, showShortcuts }: { onClose: () => void; sh
           <ol className="list-decimal space-y-1 pl-4">
             <li>
               {tr(
-                '詳細分析の「概要」で「この機体で最適化」を押します。目標や制約の初期設定が機体に合わせて作られます。',
-                'In Analysis → Overview, click Optimize this vehicle. Initial targets and limits are adapted to the vehicle.',
+                '飛行概要・詳細分析では飛行条件から軌道を計算します。軌道最適化では目標から条件を探します。例題を選ぶか、「飛行解析から取り込む」で現在の機体をコピーします。',
+                'Simulation predicts a flight from its inputs. Optimization finds inputs for a target. Choose an example or use Import from simulation to copy the current vehicle.',
               )}
             </li>
             <li>
@@ -152,8 +152,8 @@ export function HelpDialog({ onClose, showShortcuts }: { onClose: () => void; sh
             </li>
             <li>
               {tr(
-                '結果で「収束」と「独立検証」の両方を確認します。「軌道計算で開く」で、求めた飛ばし方を軌道計算へ戻せます。',
-                'Check both convergence and independent validation in the result. Open in simulation transfers the optimized flight back to the simulator.',
+                '結果で「収束」と「独立検証」の両方を確認します。「詳細分析で開く」で、求めた条件を使って飛行を再計算できます。',
+                'Check both convergence and independent validation in the result. Open in analysis transfers the optimized flight back to the simulator.',
               )}
             </li>
           </ol>

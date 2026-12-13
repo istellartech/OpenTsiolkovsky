@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, Info, Play, Redo2, Square, Undo2 } from 'lucide-react'
+import { ChevronDown, Info, Redo2, Target, Undo2 } from 'lucide-react'
 import type { RunStatus } from '../hooks/useSimulation'
 import { useDismiss } from '../hooks/useDismiss'
 import type { ValidationIssue } from '../lib/validation'
@@ -11,7 +11,6 @@ import { FileMenu, type FileActions } from './FileMenu'
 import { tr } from '../lib/i18n'
 import type { CaseContext, Workspace } from '../lib/case'
 import type { OptimizationControls } from '../lib/workspace'
-import { optButton, optPrimary } from './optimization/styles'
 
 /** The two solvers that share one vehicle model. */
 export type { Workspace } from '../lib/case'
@@ -66,10 +65,11 @@ export function Header(props: {
                   <button
                     type="button"
                     onClick={toggle}
+                    aria-label={tr('最適化ケースを選択', 'Select optimization case') + ' · ' + opt.context.name}
                     aria-haspopup="menu"
-                    className="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-[6px] px-2 text-left hover:bg-surface-2"
+                    className="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-[6px] border border-signal/30 bg-signal/5 px-2 text-left text-signal hover:bg-signal/10"
                   >
-                    <span className="min-w-0 truncate text-[13px] font-medium">{opt.context.name}</span>
+                    <span className="min-w-0 truncate text-[13px] font-medium">{opt.presetLabel ?? opt.context.name}</span>
                     <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-3" />
                   </button>
                 )}
@@ -80,7 +80,7 @@ export function Header(props: {
                     disabled: opt.running,
                   })),
                   {
-                    label: tr('軌道計算の機体から作成', 'From the simulation vehicle'),
+                    label: tr('飛行解析の機体から作成', 'From the simulation vehicle'),
                     onSelect: opt.fromSimulation,
                     disabled: opt.running,
                   },
@@ -116,19 +116,6 @@ export function Header(props: {
       )}
       <div className="flex shrink-0 items-center gap-1">
         {simulating ? <StatusIndicator {...props} /> : null}
-        {!simulating && opt ? (
-          <button
-            type="button"
-            className={cn(opt.running ? optButton : optPrimary, 'max-sm:px-2')}
-            disabled={!opt.running && !opt.ready}
-            onClick={opt.running ? opt.cancel : opt.run}
-            title={opt.running ? opt.status : opt.ready ? tr('⌘/Ctrl+Enterでも実行できます', '⌘/Ctrl+Enter also runs') : opt.status}
-          >
-            {opt.running ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-            <span className="max-sm:sr-only">{opt.running ? tr('中断', 'Cancel') : tr('最適化を実行', 'Run optimization')}</span>
-            {opt.running && opt.iteration !== null ? <span className="num text-ink-3 max-lg:hidden">{opt.iteration}</span> : null}
-          </button>
-        ) : null}
         {simulating ? (
           <FileMenu files={props.files} hasResult={props.hasResult} />
         ) : opt ? (
@@ -141,28 +128,53 @@ export function Header(props: {
 }
 
 function WorkspaceSwitch({ value, onChange, optimizing }: { value: View; onChange: (w: View) => void; optimizing: boolean }) {
-  const items = [
+  const forward = tr('飛行条件から軌道を計算', 'Simulate a trajectory from flight conditions')
+  const inverse = tr('目標から飛行条件を探す', 'Find flight conditions for a target')
+  const views = [
     ['overview', tr('飛行概要', 'Flight overview')],
     ['simulate', tr('詳細分析', 'Analysis')],
-    ['optimize', tr('軌道最適化', 'Optimization')],
   ] as const
   return (
-    <nav aria-label={tr('機能', 'Workspace')} className="flex h-14 shrink-0 gap-1 max-lg:order-last max-lg:h-11 max-lg:w-full">
-      {items.map(([id, label]) => (
-        <button
-          type="button"
-          key={id}
-          aria-current={id === value ? 'page' : undefined}
-          onClick={() => onChange(id)}
-          className={cn(
-            'relative flex items-center justify-center gap-1.5 px-2 text-[13px] font-medium transition-colors max-lg:flex-1 lg:px-4 whitespace-nowrap max-[375px]:text-[12px] max-[375px]:px-0 hover:text-signal',
-            id === value ? 'text-ink after:absolute after:inset-x-1 after:bottom-0 after:h-[3px] after:bg-signal' : 'text-ink-2',
-          )}
-        >
-          {label}
-          {id === 'optimize' && optimizing && <span className="size-2 rounded-full bg-signal" aria-label={tr('実行中', 'Running')} />}
-        </button>
-      ))}
+    <nav
+      aria-label={tr('機能', 'Workspace')}
+      className="flex h-14 shrink-0 items-center gap-3 text-[13px] font-medium max-lg:order-last max-lg:h-11 max-lg:w-full max-lg:gap-1 max-[375px]:text-xs"
+    >
+      <div
+        role="group"
+        aria-label={tr('飛行解析', 'Simulation')}
+        title={forward}
+        className="flex rounded-lg bg-surface-2 p-1 max-lg:flex-[2]"
+      >
+        {views.map(([id, label]) => (
+          <button
+            type="button"
+            key={id}
+            aria-current={id === value ? 'page' : undefined}
+            onClick={() => onChange(id)}
+            className={cn(
+              'min-h-7 whitespace-nowrap rounded-md px-3 hover:text-signal max-lg:flex-1 max-sm:px-1',
+              id === value ? 'bg-surface text-signal shadow-[0_0_0_1px_var(--line)]' : 'text-ink-2',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <span className="h-5 w-px bg-line-strong" />
+      <button
+        type="button"
+        title={inverse}
+        aria-current={value === 'optimize' ? 'page' : undefined}
+        onClick={() => onChange('optimize')}
+        className={cn(
+          'flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 hover:text-signal max-lg:flex-1 max-sm:px-1',
+          value === 'optimize' ? 'border-signal/30 bg-signal/10 text-signal' : 'border-transparent text-ink-2 hover:bg-surface-2',
+        )}
+      >
+        <Target aria-hidden className="size-4 shrink-0 max-[350px]:hidden" />
+        {tr('軌道最適化', 'Optimization')}
+        {optimizing && <span className="size-2 rounded-full bg-signal" aria-label={tr('実行中', 'Running')} />}
+      </button>
     </nav>
   )
 }
