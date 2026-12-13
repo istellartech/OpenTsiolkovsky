@@ -586,11 +586,11 @@ impl SingleStage {
                 0.0
             };
             for c in 0..7 {
-                for l in 0..=degree {
-                    a.insert(
-                        (7 * k + c, 7 * (interval * degree + l) + c),
-                        self.grid.differentiation[j - 1][l],
-                    );
+                for (l, &coefficient) in self.grid.differentiation[j - 1][..=degree]
+                    .iter()
+                    .enumerate()
+                {
+                    a.insert((7 * k + c, 7 * (interval * degree + l) + c), coefficient);
                 }
                 for l in 0..7 {
                     *a.entry((7 * k + c, 7 * node + l)).or_default() -= dt * 0.5 * jac[(c, l)];
