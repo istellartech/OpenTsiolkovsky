@@ -192,7 +192,7 @@ export function OptimizationResults({
           { value: 'sequence', label: tr('飛行・質量', 'Sequence and mass'), disabled: !hasPath },
           { value: 'checks', label: `${tr('条件の確認', 'Checks')}${failedCount ? ` · ${failedCount}` : ''}` },
           ...(reference ? [{ value: 'compare' as const, label: tr('比較', 'Compare') }] : []),
-          { value: 'diagnostics', label: tr('計算詳細', 'Solver') },
+          ...(tab === 'diagnostics' ? [{ value: 'diagnostics' as const, label: tr('計算詳細', 'Solver') }] : []),
         ]}
       />
       {showCase && run.context ? <CaseDetails context={run.context} onClose={() => setShowCase(false)} /> : null}
@@ -205,6 +205,7 @@ export function OptimizationResults({
           running={running}
           onRefine={onRefine}
           onSimulate={hasPath ? onSimulate : undefined}
+          onDiagnostics={() => setTab('diagnostics')}
           onCase={run.context ? () => setShowCase(true) : undefined}
           compact={fills}
           note={
@@ -297,6 +298,7 @@ function Verdict({
   onEdit,
   onRefine,
   onSimulate,
+  onDiagnostics,
   onCase,
   compact,
   note,
@@ -308,6 +310,7 @@ function Verdict({
   onEdit: (input: OptimizationInput, context?: CaseContext) => void
   onRefine: (result: OptimizationResult) => void
   onSimulate?: (result: OptimizationResult) => void
+  onDiagnostics: () => void
   onCase?: () => void
   /** Headline only (the map views need the room) */
   compact?: boolean
@@ -341,8 +344,8 @@ function Verdict({
   const advice = !result.converged
     ? result.solver_status === 'Maximum_Iterations_Exceeded'
       ? tr(
-          '反復数の上限に達しました。詳細設定で最大反復数を増やすか、初期推定（姿勢・衛星質量）を見直してください。',
-          'The iteration limit was reached. Increase the maximum iterations in the advanced settings, or revise the initial guess.',
+          '反復数の上限に達しました。「その他の設定」で最大反復数を増やすか、初期推定（姿勢・衛星質量）を見直してください。',
+          'The iteration limit was reached. Increase the maximum iterations in More settings, or revise the initial guess.',
         )
       : tr(
           `最適化が完了しませんでした（${result.solver_status}）。条件が厳しすぎて満たせない可能性があります。制約や機体性能を見直してください。`,
@@ -382,6 +385,7 @@ function Verdict({
     )
   }
   const more: { label: string; onSelect: () => void; disabled?: boolean }[] = [
+    { label: tr('計算詳細', 'Solver details'), onSelect: onDiagnostics },
     {
       label: tr('この入力を設定に読み込んで編集', 'Load this input into the settings'),
       onSelect: () => onEdit(result.input, run.context),

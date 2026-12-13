@@ -564,8 +564,10 @@ export function sectionForPath(path: string): EditorSection {
   if (/^solver\.(scaling|hessian|kkt_scaling)/.test(path)) return 'json'
   if (path.startsWith('solver') || /degree|intervals|validation\.|simulation\.|initial_azimuth|initial_pitch|initial_attitude/.test(path))
     return 'numerics'
+  if (/^problem\.(vehicle\.launch\.(altitude_m|time_utc)|data_source|net_payload_kg\.initial|orbit\..*tolerance)/.test(path))
+    return 'numerics'
+  if (/nozzle_exit_area_m2|aero\.diameter_m|max_ignitions|fairing_off_area_scale/.test(path)) return 'numerics'
   if (/stages|dry_mass|propellant_mass|fairing_kg|adapter/.test(path)) return 'vehicle'
-  if (/minimum_downrange/.test(path)) return 'mission'
   if (/max_|minimum_|min_altitude|reserve|tolerance|bounds_deg|fairing_release/.test(path)) return 'constraints'
   if (/phases|duration|vertical_ascent|burn_end/.test(path)) return 'sequence'
   if (/problem|run_id/.test(path)) return 'mission'

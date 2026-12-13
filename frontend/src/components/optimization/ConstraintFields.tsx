@@ -206,8 +206,8 @@ export function ConstraintFields({ p }: { p: MultiStageInput | SingleStageInput 
       ))}
       <p className="text-[11px] text-ink-3">
         {tr(
-          '推進剤予備量・着火回数は機体と詳細設定で指定します。',
-          'Propellant reserves and ignition counts are configured under Vehicle and Advanced settings.',
+          '推進剤予備量・着火回数は「機体」と「その他の設定」で指定します。',
+          'Propellant reserves and ignition counts are configured under Vehicle and More settings settings.',
         )}
       </p>
       {ctx.disabled ? (

@@ -1,57 +1,51 @@
-import { ArrowRight, Braces, Gauge, Import, Layers, Route, SlidersHorizontal, Target } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Gauge, Import, Route, SlidersHorizontal } from 'lucide-react'
 import { cn } from '../../lib/cn'
 import { tr } from '../../lib/i18n'
 import { fmtMax } from '../../lib/format'
-import {
-  phaseViews,
-  sectionForPath,
-  type EditorSection,
-  type InputIssue,
-  type MultiStageInput,
-  type SingleStageInput,
-} from '../../lib/optimization-input'
+import { phaseViews, type EditorSection, type MultiStageInput, type SingleStageInput } from '../../lib/optimization-input'
 import { optButton } from './styles'
 
-export function SetupNav({
-  section,
-  onSection,
-  issues,
-}: {
-  section: EditorSection
-  onSection: (s: EditorSection) => void
-  issues: InputIssue[]
-}) {
+export function SetupNav({ section, onSection }: { section: EditorSection; onSection: (s: EditorSection) => void }) {
   const pages = [
-    ['mission', Target, tr('目標', 'Target')],
-    ['vehicle', Layers, tr('機体', 'Vehicle')],
-    ['sequence', Route, tr('飛行区間', 'Phases')],
-    ['constraints', Gauge, tr('制約', 'Limits')],
-    ['numerics', SlidersHorizontal, tr('詳細', 'Advanced')],
-    ['json', Braces, 'JSON'],
+    ['vehicle', tr('機体', 'Vehicle')],
+    ['sequence', tr('飛行区間', 'Phases')],
+    ['constraints', tr('制約', 'Limits')],
   ] as const
   return (
     <nav
       aria-label={tr('設定項目', 'Settings sections')}
-      className="sticky top-0 z-10 flex self-start border-b border-line bg-surface @min-[900px]:flex-col @min-[900px]:gap-1 @min-[900px]:border-0 @min-[900px]:bg-transparent"
+      className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-line bg-bg py-2"
     >
-      {pages.map(([id, Icon, label]) => (
-        <button
-          type="button"
-          key={id}
-          aria-current={section === id ? 'page' : undefined}
-          onClick={() => onSection(id)}
-          className={cn(
-            'relative flex min-h-11 flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium hover:bg-signal/5 @min-[480px]:text-xs @min-[900px]:flex-row @min-[900px]:justify-start @min-[900px]:gap-3 @min-[900px]:rounded-lg @min-[900px]:px-4 @min-[900px]:text-[13px]',
-            section === id ? 'bg-signal/10 text-signal' : 'text-ink-2',
-          )}
-        >
-          <Icon className="size-4" aria-hidden />
-          {label}
-          {issues.some((i) => sectionForPath(i.path) === id) && (
-            <span className="absolute right-1.5 top-2 size-1.5 rounded-full bg-danger" aria-label={tr('入力エラー', 'Input error')} />
-          )}
-        </button>
-      ))}
+      <button
+        type="button"
+        onClick={() => onSection('mission')}
+        className="flex min-h-9 items-center gap-1 text-xs font-medium text-signal hover:underline"
+      >
+        <ArrowLeft className="size-4" />
+        {tr('目標に戻る', 'Back to target')}
+      </button>
+      {section === 'numerics' || section === 'json' ? (
+        <h2 className="text-sm font-semibold">
+          {section === 'numerics' ? tr('その他の設定', 'More settings') : tr('JSON編集', 'JSON editor')}
+        </h2>
+      ) : (
+        <div className="flex gap-1">
+          {pages.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={section === id ? 'page' : undefined}
+              onClick={() => onSection(id)}
+              className={cn(
+                'min-h-9 rounded-md px-2 text-xs font-medium hover:bg-signal/5',
+                section === id ? 'bg-signal/10 text-signal' : 'text-ink-2',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
     </nav>
   )
 }
@@ -60,11 +54,13 @@ export function MissionOverview({
   p,
   source,
   onImport,
+  onMore,
   disabled,
 }: {
   p: MultiStageInput | SingleStageInput
   source: string
   onImport: () => void
+  onMore: () => void
   disabled: boolean
 }) {
   const orbital = p.kind === 'multi_stage'
@@ -76,12 +72,24 @@ export function MissionOverview({
         <h2 className="text-[17px] font-semibold tracking-tight @min-[600px]:text-xl">
           {tr('目標から飛行条件を探す', 'Find flight conditions for a target')}
         </h2>
-        <button type="button" disabled={disabled} onClick={onImport} className={cn(optButton, 'max-w-full text-signal')}>
-          <Import className="size-4 shrink-0" />
-          <span className="truncate">
-            {tr('飛行解析から取り込む', 'Import from simulation')} · {source}
-          </span>
-        </button>
+        <div className="flex min-w-0 max-w-full items-center gap-2 @max-[620px]:w-full">
+          <button type="button" disabled={disabled} onClick={onImport} className={cn(optButton, 'min-w-0 text-signal')}>
+            <Import className="size-4 shrink-0" />
+            <span className="truncate">
+              {tr('飛行解析から取り込む', 'Import from simulation')}
+              <span className="@max-[500px]:hidden"> · {source}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onMore}
+            className={cn(optButton, 'ml-auto shrink-0 text-ink-2 max-sm:px-2')}
+            aria-label={tr('その他の設定', 'More settings')}
+          >
+            <SlidersHorizontal className="size-4" />
+            <span className="@max-[310px]:sr-only">{tr('その他の設定', 'More settings')}</span>
+          </button>
+        </div>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] [overflow-wrap:anywhere] items-center gap-1 rounded-xl border border-signal/20 bg-signal/5 px-2 py-3 text-center @min-[600px]:gap-4 @min-[600px]:py-5 [&_p]:text-[11px] [&_p]:text-ink-2 [&_strong]:block [&_strong]:mt-1 [&_strong]:text-xs [&_strong]:font-semibold @min-[600px]:[&_strong]:text-base">
         <div>

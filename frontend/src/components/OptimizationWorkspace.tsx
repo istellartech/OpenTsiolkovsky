@@ -179,26 +179,17 @@ export function OptimizationWorkspace({
     let alive = true
     loadOptimizationDraft()
       .then((value) => {
-        if (alive && !touched.current && value)
-          setDraft(() =>
-            // Former preset ids (benchmarks, the old default) are no longer offered.
-            value.preset !== 'custom' && value.preset !== FROM_SIMULATION && !(value.preset in optimizationPresets)
-              ? {
-                  ...value,
-                  raw: optimizationPresets[DEFAULT_OPTIMIZATION_PRESET],
-                  preset: DEFAULT_OPTIMIZATION_PRESET,
-                  fields: {},
-                  context: newCase('Assumed 80 t two-stage small launcher'),
-                }
-              : {
-                  ...value,
-                  context:
-                    value.context ??
-                    newCase(
-                      inspectOptimizationInput(value.raw).input ? inputTitle(inspectOptimizationInput(value.raw).input!) : 'Optimization',
-                    ),
-                },
-          )
+        if (!alive || touched.current || !value) return
+        // Former preset ids (benchmarks, the old default) are no longer offered.
+        if (value.preset !== 'custom' && value.preset !== FROM_SIMULATION && !(value.preset in optimizationPresets)) return
+        const restored = inspectOptimizationInput(value.raw)
+        // Start at the target unless a draft needs correction in the editor.
+        const incomplete = restored.issues.length || Object.keys(value.fields).length
+        setDraft(() => ({
+          ...value,
+          section: !restored.input ? 'json' : incomplete ? value.section : 'mission',
+          context: value.context ?? newCase(restored.input ? inputTitle(restored.input) : 'Optimization'),
+        }))
       })
       .catch(() => {
         if (alive)
@@ -329,14 +320,19 @@ export function OptimizationWorkspace({
   const editInput = (value: OptimizationInput, context?: CaseContext) =>
     loadInput(JSON.stringify(withoutInitialGuess(value), null, 2), 'custom', 'mission', context)
   const focusIssue = (issue: InputIssue) => {
-    const target = sectionForPath(issue.path)
+    const target = input ? sectionForPath(issue.path) : 'json'
     onSection(target)
     setView('setup')
     requestAnimationFrame(() => {
-      editor.current?.querySelectorAll<HTMLDetailsElement>('details[data-opt-details]').forEach((d) => (d.open = true))
+      if (target === 'json') {
+        editor.current?.querySelector('textarea')?.focus()
+        return
+      }
       const fields = Array.from(editor.current?.querySelectorAll<HTMLElement>('[data-opt-field]') ?? [])
       const found =
         fields.find((el) => el.dataset.optField === issue.path) ?? fields.find((el) => issue.path.startsWith(`${el.dataset.optField}.`))
+      const group = found?.closest<HTMLDetailsElement>('details[data-opt-details]')
+      if (group) group.open = true
       found?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       found?.querySelector<HTMLElement>('input,textarea,button,select')?.focus()
     })
@@ -691,14 +687,15 @@ export function OptimizationWorkspace({
             paired ? 'w-[400px] shrink-0 border-r border-line' : view === 'setup' ? 'w-full' : 'hidden',
           )}
         >
-          <div className="mx-auto max-w-[1180px] @min-[900px]:grid @min-[900px]:grid-cols-[176px_minmax(0,1fr)] @min-[900px]:gap-6 @min-[900px]:px-6 @min-[900px]:py-6">
-            <SetupNav section={section} onSection={onSection} issues={issues} />
-            <div className="min-w-0 space-y-4 p-3 @min-[600px]:p-5 @min-[900px]:p-0">
+          <div className="mx-auto max-w-[1040px] space-y-4 px-3 pb-5 @min-[600px]:px-6">
+            {section !== 'mission' && <SetupNav section={section} onSection={onSection} />}
+            <div className={cn('min-w-0 space-y-4', section === 'mission' && 'pt-4 @min-[600px]:pt-6')}>
               {section === 'mission' && rocket && (
                 <MissionOverview
                   p={rocket}
                   source={simConfig.name}
                   onImport={importFromSimulation}
+                  onMore={() => onSection('numerics')}
                   disabled={opt.running || importing || !hydrated}
                 />
               )}
@@ -716,7 +713,7 @@ export function OptimizationWorkspace({
                           className="block max-w-full break-words py-1 text-left text-[11px] text-danger underline underline-offset-2"
                         >
                           {issue.message}
-                          {issue.path ? <span className="ml-1 text-danger/70">({issue.path})</span> : null}
+                          {section === 'json' && issue.path ? <span className="ml-1 text-danger/70">({issue.path})</span> : null}
                         </button>
                       </li>
                     ))}
@@ -738,8 +735,8 @@ export function OptimizationWorkspace({
                         <ArrowDownToLine className="h-3.5 w-3.5" />
                         {tr('入力を保存', 'Save input')}
                       </button>
-                      <button type="button" className={optButton} disabled={!input} onClick={() => onSection('mission')}>
-                        {tr('フォームに戻る', 'Back to the form')}
+                      <button type="button" className={optButton} disabled={!input} onClick={() => onSection('numerics')}>
+                        {tr('その他の設定', 'More settings')}
                       </button>
                     </div>
                   </div>

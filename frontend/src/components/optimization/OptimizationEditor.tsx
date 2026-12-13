@@ -15,7 +15,7 @@ const grid3 = 'grid gap-x-3 gap-y-2 @min-[500px]:grid-cols-3'
 const grid4 = 'grid gap-x-3 gap-y-2 @min-[380px]:grid-cols-2 @min-[700px]:grid-cols-4'
 type Rocket = MultiStageInput | SingleStageInput
 
-/** The settings form: essentials first, everything numerical in one collapsible block. */
+/** Target and flight inputs are separate from optional solver settings. */
 export function OptimizationEditor({
   input,
   onJson,
@@ -33,25 +33,7 @@ export function OptimizationEditor({
       {section === 'vehicle' ? <VehicleFields p={p} /> : null}
       {section === 'sequence' ? <SequenceFields p={p} /> : null}
       {section === 'constraints' ? <ConstraintFields p={p} /> : null}
-      {section === 'numerics' ? (
-        <details open className="group rounded-[9px] border border-line bg-surface" data-opt-details>
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 sm:px-4">
-            <span>
-              <span className="block text-[13px] font-semibold">{tr('詳細設定', 'Advanced settings')}</span>
-              <span className="mt-0.5 block text-[11px] text-ink-3">
-                {tr(
-                  '打上げ日時・出典・エンジン形状・計算メッシュ・初期推定・ソルバー・検証の許容値。通常は変更不要です。',
-                  'Launch time, provenance, engine geometry, mesh, initial guess, solver and validation tolerances. Usually left unchanged.',
-                )}
-              </span>
-            </span>
-            <span className="text-[12px] text-ink-3 group-open:rotate-90">›</span>
-          </summary>
-          <div className="space-y-3 border-t border-line px-3 py-3 sm:px-4">
-            <AdvancedFields input={input} p={p} onJson={onJson} />
-          </div>
-        </details>
-      ) : null}
+      {section === 'numerics' ? <AdvancedFields input={input} p={p} onJson={onJson} /> : null}
     </div>
   )
 }
@@ -385,22 +367,25 @@ export function VehicleSummary({ p, onEdit }: { p: Rocket; onEdit?: () => void }
         ))}
       </dl>
       {p.kind === 'multi_stage' ? (
-        <dl className="mt-3 space-y-1 border-t border-line pt-2 text-[11px]">
-          <div className="flex justify-between">
-            <dt className="text-ink-3">{tr('理想Δv合計', 'Total ideal Δv')}</dt>
-            <dd className="num text-ink-2">{fmt(m.idealDeltaV, 0)} m/s</dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-ink-3">{tr('ペイロード比（初期推定）', 'Payload fraction (guess)')}</dt>
-            <dd className="num text-ink-2">{fmt(m.payloadFraction * 100, 2)} %</dd>
-          </div>
-          <p className="pt-1 leading-relaxed text-ink-3">
+        <details className="mt-3 border-t border-line pt-2 text-xs text-ink-2">
+          <summary className="cursor-pointer py-1 hover:text-signal">{tr('理想Δv・ペイロード比', 'Ideal Δv and payload fraction')}</summary>
+          <dl className="mt-2 space-y-1 text-[11px]">
+            <div className="flex justify-between">
+              <dt className="text-ink-3">{tr('理想Δv合計', 'Total ideal Δv')}</dt>
+              <dd className="num text-ink-2">{fmt(m.idealDeltaV, 0)} m/s</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-ink-3">{tr('ペイロード比（初期推定）', 'Payload fraction (guess)')}</dt>
+              <dd className="num text-ink-2">{fmt(m.payloadFraction * 100, 2)} %</dd>
+            </div>
+          </dl>
+          <p className="pt-1 text-[11px] leading-relaxed text-ink-3">
             {tr(
               '低軌道には損失込みで約9.3〜9.8 km/sが目安です（理想Δvは重力・空気抵抗損失を含みません）。',
               'Low Earth orbit typically needs about 9.3–9.8 km/s including losses (ideal Δv excludes gravity and drag losses).',
             )}
           </p>
-        </dl>
+        </details>
       ) : null}
     </aside>
   )
@@ -605,7 +590,7 @@ function AdvancedFields({ input, p, onJson }: { input: OptimizationInput; p: Roc
         </div>
       </Sub>
       <Sub
-        title={tr('初期推定（最適化の出発点）', 'Initial guess (starting point)')}
+        title={tr('初期推定', 'Initial guess')}
         note={tr(
           '各区間の終わりの姿勢の目安。最適解である必要はありませんが、大きく外れると収束しにくくなります。',
           'Rough attitude at the end of each segment. It need not be optimal, but a poor guess slows or prevents convergence.',
@@ -719,13 +704,13 @@ function InitialGuessFields({ p }: { p: MultiStageInput }) {
 }
 function Sub({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="space-y-2 border-t border-line pt-3 first:border-t-0 first:pt-0">
-      <div>
-        <h4 className="text-[13px] font-semibold">{title}</h4>
-        {note ? <p className="mt-0.5 text-[10px] leading-snug text-ink-3">{note}</p> : null}
+    <details className="rounded-lg border border-line bg-surface" data-opt-details>
+      <summary className="cursor-pointer px-4 py-3.5 text-[13px] font-medium marker:text-ink-3 hover:text-signal">{title}</summary>
+      <div className="space-y-3 border-t border-line p-4">
+        {note && <p className="text-xs leading-relaxed text-ink-2">{note}</p>}
+        {children}
       </div>
-      {children}
-    </section>
+    </details>
   )
 }
 
@@ -750,6 +735,9 @@ function BenchmarkFields({ input, onJson }: { input: OptimizationInput; onJson: 
           <OptNumber path="problem.degree" label={tr('次数', 'Degree')} value={p.degree} integer />
         </div>
         <SolverFields input={input} />
+        <button type="button" className="text-[12px] underline" onClick={onJson}>
+          {tr('JSONを確認', 'Inspect JSON')}
+        </button>
       </OptGroup>
     )
   return (
