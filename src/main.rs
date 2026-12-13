@@ -1,5 +1,7 @@
 #![allow(non_snake_case)]
+mod comparison;
 use clap::{Parser, Subcommand, ValueEnum};
+use comparison::{Checks, Tolerance};
 use openTsiolkovsky::agent::{
     self, AgentError, ConfigInput, ErrorKind, MonteCarloOptions, RunOptions,
 };
@@ -105,6 +107,28 @@ enum Command {
         json: bool,
     },
 
+    /// Compare result directories or summary JSON files
+    Diff {
+        baseline: PathBuf,
+        current: PathBuf,
+        #[arg(long, default_value_t = 0.0)]
+        abs_tol: f64,
+        #[arg(long, default_value_t = 0.0)]
+        rel_tol: f64,
+        #[command(flatten)]
+        checks: Checks,
+    },
+    /// Check numerical sensitivity to integration and sampling settings
+    Convergence {
+        config: String,
+        #[arg(long, default_value_t = 0.01)]
+        abs_tol: f64,
+        #[arg(long, default_value_t = 0.0001)]
+        rel_tol: f64,
+        #[command(flatten)]
+        checks: Checks,
+    },
+
     /// Check a configuration without flying it
     Validate {
         config: String,
@@ -168,6 +192,40 @@ fn main() -> ExitCode {
         } => (
             json,
             monte_carlo(&config, cases, dispersion.as_deref(), seed, &output, json),
+        ),
+        Command::Diff {
+            baseline,
+            current,
+            abs_tol,
+            rel_tol,
+            checks,
+        } => (
+            checks.json,
+            comparison::diff(
+                &baseline,
+                &current,
+                Tolerance {
+                    abs: abs_tol,
+                    rel: rel_tol,
+                },
+                &checks,
+            ),
+        ),
+        Command::Convergence {
+            config,
+            abs_tol,
+            rel_tol,
+            checks,
+        } => (
+            checks.json,
+            comparison::convergence(
+                &config,
+                Tolerance {
+                    abs: abs_tol,
+                    rel: rel_tol,
+                },
+                &checks,
+            ),
         ),
         Command::Validate { config, json } => (json, validate(&config, json)),
         Command::Schema { kind } => {

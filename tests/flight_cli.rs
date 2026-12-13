@@ -139,3 +139,60 @@ fn failed_draws_are_traceable_and_excluded() {
         );
     }
 }
+
+#[test]
+fn diff_aligns_events_and_honors_check() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    json(cli(dir).args(["run", &example("momo")]));
+    let path = "output/summary.json";
+    let mut summary: Value =
+        serde_json::from_slice(&std::fs::read(dir.join(path)).unwrap()).unwrap();
+    let compare = || {
+        let mut c = cli(dir);
+        c.args(["diff", path, "new.json", "--check"]);
+        c
+    };
+    summary["flight_time_s"] = (summary["flight_time_s"].as_f64().unwrap() + 0.001).into();
+    std::fs::write(dir.join("new.json"), summary.to_string()).unwrap();
+    assert_eq!(json(compare().args(["--abs-tol", "0.01"]))["passed"], true);
+    summary["events"].as_array_mut().unwrap().remove(0);
+    std::fs::write(dir.join("new.json"), summary.to_string()).unwrap();
+    let out = compare().arg("--json").output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        report["comparisons"][0]["differences"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        json(cli(dir).args(["diff", "output", "output", "--check"]))["passed"],
+        true
+    );
+}
+
+#[test]
+fn refinement_keeps_sampling_and_integration_separate() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for method in ["rk4", "rk45"] {
+        let mut config: Value =
+            serde_json::from_str(include_str!("../examples/momo.json")).unwrap();
+        config["simulation"]["integrator"] = serde_json::json!({"method":method});
+        config["simulation"]["end_time_s"] = 20.into();
+        std::fs::write(dir.join("input.json"), config.to_string()).unwrap();
+        let result = json(cli(dir).args(["convergence", "input.json"]));
+        let runs = result["runs"].as_array().unwrap();
+        assert_eq!(runs.len(), 4);
+        assert_eq!(runs[2]["integrator"], runs[3]["integrator"]);
+        assert_ne!(runs[0]["integrator"], runs[1]["integrator"]);
+        assert_ne!(runs[1]["integrator"], runs[2]["integrator"]);
+        assert_eq!(runs[0]["output_step_s"], runs[2]["output_step_s"]);
+        assert_ne!(runs[2]["output_step_s"], runs[3]["output_step_s"]);
+        assert_eq!(result["comparisons"].as_array().unwrap().len(), 3);
+        assert!(!dir.join("output").exists());
+    }
+}

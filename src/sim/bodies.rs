@@ -34,11 +34,17 @@ pub struct Body {
 
 impl Simulator {
     /// Fly every body released during `run()` to the ground
-    pub(super) fn fly_bodies(&self) -> Vec<Body> {
-        self.releases.iter().map(|r| self.fly_body(r)).collect()
+    pub(super) fn fly_bodies(&self) -> (Vec<Body>, usize) {
+        let mut forced = 0;
+        let bodies = self
+            .releases
+            .iter()
+            .map(|r| self.fly_body(r, &mut forced))
+            .collect();
+        (bodies, forced)
     }
 
-    fn fly_body(&self, release: &Release) -> Body {
+    fn fly_body(&self, release: &Release, forced: &mut usize) -> Body {
         let stage_no = (release.stage_idx + 1) as u8;
         let mut body = Body {
             id: release.name.clone(),
@@ -89,6 +95,7 @@ impl Simulator {
         sim.state.velocity = release.velocity;
         sim.state.mass = release.mass;
         sim.run();
+        *forced += sim.forced_steps;
 
         body.impact = super::detected_impact(&sim.events, &sim.trajectory);
         body.trajectory = std::mem::take(&mut sim.trajectory);

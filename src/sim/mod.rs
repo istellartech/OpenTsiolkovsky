@@ -88,12 +88,12 @@ impl Flight {
 pub fn simulate(vehicle: &Vehicle) -> Flight {
     let mut sim = Simulator::new(vehicle.clone());
     sim.run();
-    let bodies = sim.fly_bodies();
+    let (bodies, body_forced_steps) = sim.fly_bodies();
     Flight {
         trajectory: std::mem::take(&mut sim.trajectory),
         events: std::mem::take(&mut sim.events),
         bodies,
-        forced_steps: sim.forced_steps,
+        forced_steps: sim.forced_steps + body_forced_steps,
     }
 }
 
