@@ -11,13 +11,15 @@ OpenTsiolkovsky/
 │   ├── vehicle.rs     # 表を読み込んだ機体モデル
 │   ├── sim/           # シミュレータ（積分・力・イベント・落下物・出力サンプル）
 │   ├── physics/ math/ # 大気・座標・重力・軌道要素、積分器・補間
-│   ├── output.rs      # trajectory.csv・summary.json などの出力
+│   ├── output.rs      # 時系列・イベント・概要の出力
 │   ├── montecarlo.rs  # 分散解析
 │   ├── main.rs        # CLI
+│   ├── comparison.rs  # diff・convergence
+│   ├── agent/archive.rs # 設定と実行情報の保存
 │   ├── agent.rs       # AI・スクリプト向けの共通処理（--json、Schema、変換、共有リンク）
 │   ├── mcp.rs         # MCP サーバー
 │   └── wasm.rs        # Web アプリ用の WASM バインディング
-├── tests/            # 統合テスト（旧C++版の出力との回帰テスト、保存則）
+├── tests/            # 統合テスト（CLI、旧C++版との比較、保存則）
 ├── examples/         # 設定ファイルとサンプルデータ
 ├── frontend/         # Web アプリ（React + TypeScript）
 ├── scripts/          # ビルドスクリプト（WASM、Vercel）
@@ -31,9 +33,10 @@ OpenTsiolkovsky/
 ```bash
 cargo build --release
 cargo test                     # tests/cpp_reference.rs は旧C++版の出力との比較
-cargo fmt
+cargo test --test flight_cli   # CLI のみ
+cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
-cargo clippy --target wasm32-unknown-unknown --features wasm --no-default-features -- -D warnings
+cargo clippy --all-targets --target wasm32-unknown-unknown --features wasm --no-default-features -- -D warnings
 ```
 
 C++版との回帰テストは、旧形式の設定（`tests/cpp_reference/*.json`）を変換して飛ばし、保存してある C++ の出力（`*_cpp.csv`）と比べます。基準データの作り直し方は `tests/cpp_reference.rs` の冒頭にあります。意図した違いは [物理モデル](physics.md#旧c版との関係) にあります。

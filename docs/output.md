@@ -1,6 +1,6 @@
 # 出力ファイル
 
-`openTsiolkovsky-cli run CONFIG -o DIR` は出力ディレクトリ `DIR`（既定 `output`）に次のファイルを書きます。`--json` を付けると、`summary.json` の内容などを標準出力にも JSON で出します（[AI エージェントからの利用](ai.md#run---json)）。Webアプリの CSV 出力と WASM の結果も同じ列名・キーです。
+`run` と `monte-carlo` は `-o DIR`（既定 `output`）に結果を保存します。[`--json`](ai.md#run---json) で概要と保存先を標準出力にも返します。
 
 | ファイル | 内容 |
 | --- | --- |
@@ -16,24 +16,24 @@
 
 ## 出力先の管理と再実行
 
-`run` と `monte-carlo` は同じオプションを使えます。
+`run` と `monte-carlo` は保存先を分けてください。既定では同名の結果を上書きします。別種の結果や古い分離物CSVが残る場合は書き込みを中止します。
 
-- `--auto-dir` は `-o DIR` の下に毎回新しい `run-*` を作ります。実際の保存先は `--json` の `files` で確認できます。
-- `--no-clobber` は新しい出力ディレクトリを要求します。空でも既存なら終了コード1です。
-- `--no-files` はファイルを生成せず、JSONの `files` も省略します。`-o` は併用できません。
+| オプション（いずれか1つ） | 動作 |
+| --- | --- |
+| `--auto-dir` | 出力先に毎回 `run-*` を作成。保存先は `--json` の `files` で確認 |
+| `--no-clobber` | 出力先が既存なら空でも終了コード1 |
+| `--no-files` | 保存せず `files` も省略。`-o` と併用不可 |
 
-上の3つは排他です。指定しない場合、同名の結果は上書きしますが、別種の計算結果や今回生成しない分離物CSVが残る場合は書き込みを止めます。以前の結果は自動削除しません。
+`manifest.json` は最後に書き込みます。更新途中で停止して `.ots.lock` が残った場合は、新しい出力先で再実行してください。
 
-出力は一時ディレクトリに準備し、書き込み時に `.ots.lock` で同時更新を防ぎ、最後に `manifest.json` を配置します。複数ファイルの更新全体はアトミックではありません。強制終了後にロックが残った場合は、他の実行が終わったことを確認し、新しい出力先で再実行してください。
-
-`manifest.json` の `schema_version` は記録形式の版です。`version` と `git_commit` はビルド時の版とリビジョン（変更ありなら `-dirty`、取得不能なら `unrecorded`）、`platform` はCPUとOSです。`elapsed_ms` は計算と概要作成の時間、`created_unix_s` は記録時刻です。`config_sha256` は保存した設定ファイルのバイト列を対象にします。`files` は出力先からの相対パスです。
-
-設定には読み込み時に適用した既定値と、RK4の実効ステップ設定が反映されます。ゼロ値など一部の既定項目は通常の設定と同様に省略されます。モンテカルロでは `manifest.json` の `parameters` に `cases`、`seed`、`dispersion` も保存します。再実行には同じビルドを推奨します。
+- `version`、`git_commit`、`platform` はビルドと実行環境、`schema_version` は記録形式の版です。
+- `created_unix_s` は記録時刻、`elapsed_ms` は計算と概要作成の時間、`files` は相対パスの一覧です。
+- `config_sha256` は外部CSVとRK4の既定刻みを展開した `config.resolved.json` のハッシュです。モンテカルロの `cases`、`seed`、`dispersion` は `parameters` に保存します。
 
 ```bash
-openTsiolkovsky-cli run examples/SS-520-4/ss520_4.json -o out/first
-openTsiolkovsky-cli run out/first/config.resolved.json -o out/replay
-openTsiolkovsky-cli diff out/first out/replay --check
+openTsiolkovsky-cli run examples/SS-520-4/ss520_4.json -o out/ss520-first
+openTsiolkovsky-cli run out/ss520-first/config.resolved.json -o out/ss520-replay
+openTsiolkovsky-cli diff out/ss520-first out/ss520-replay --check
 ```
 
 ## `trajectory.csv`

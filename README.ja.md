@@ -28,10 +28,15 @@ OpenTsiolkovsky は、多段ロケットの打ち上げから落下までを計�
 ```bash
 B=./openTsiolkovsky-cli                          # またはソースからなら ./target/release/openTsiolkovsky-cli
 
-$B run examples/momo.json -o out/momo            # trajectory.csv・summary.json・bodies/*.csv を出力
+$B validate examples/momo.json
+$B run examples/momo.json -o out/momo
+$B run out/momo/config.resolved.json -o out/replay
+$B diff out/momo out/replay --check
+$B convergence examples/momo.json --check
 $B monte-carlo examples/SS-520-4/ss520_4.json -n 500 -o out/ss520
-$B validate my_rocket.json                       # 飛ばさずに設定を確認
 ```
+
+保存先を毎回分けるには `--auto-dir` を使います。`diff` と `convergence` は `--check` を付けると判定不合格時に終了コード1を返します。
 
 設定は JSON ファイルです。キーの末尾が単位で、変化する量は定数・表・CSV ファイルのどれでも書けます。
 
@@ -54,7 +59,7 @@ $B validate my_rocket.json                       # 飛ばさずに設定を確�
 ### AI エージェント
 
 ```bash
-$B run examples/momo.json --json      # 結果を 1 つの JSON で標準出力
+$B run examples/momo.json --json --no-files  # 結果を 1 つの JSON で標準出力
 $B schema                             # 設定ファイルの JSON Schema
 $B share examples/momo.json           # Web アプリで開くリンク
 claude mcp add opentsiolkovsky -- "$PWD/target/release/openTsiolkovsky-cli" mcp
@@ -65,7 +70,7 @@ JSON の形式・終了ステータス・MCP のツールは [docs/ai.md](docs/a
 ## ドキュメント
 
 - [設定ファイル](docs/configuration.md)：全項目・単位・既定値
-- [出力ファイル](docs/output.md)：`trajectory.csv`・`summary.json`・分散解析の出力
+- [出力ファイル](docs/output.md)：時系列、イベント、終了理由、計算条件と再実行
 - [物理モデルと数値計算](docs/physics.md)
 - [最適化の実装と検証](docs/optimization.md)：MOMO単段・仮定した多段機の最適化、設定フォーム・3D表示・保存履歴、native/WASI・LGR・独立再積分の検証
 - [AI エージェントからの利用](docs/ai.md)：JSON 出力・MCP サーバー・共有リンク

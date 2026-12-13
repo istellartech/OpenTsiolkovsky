@@ -13,7 +13,7 @@ To build such links, use `openTsiolkovsky-cli share config.json` or the MCP tool
 
 ## Running simulations as an agent
 
-The CLI and an MCP server (stdio) give machine-readable results: JSON Schema of the configuration, validation with JSON paths, single runs, Monte Carlo dispersion and share links. The sample vehicles are in `examples/` of the repository.
+The CLI and MCP server support validation, simulation, Monte Carlo analysis and sharing. Use `openTsiolkovsky-cli run examples/momo.json --json --no-files` for a summary. Only the CLI offers `diff` and `convergence`.
 
 - [AI agents: JSON output, MCP server, share links](https://github.com/istellartech/OpenTsiolkovsky/blob/master/docs/ai.md)
 - [Configuration reference](https://github.com/istellartech/OpenTsiolkovsky/blob/master/docs/configuration.md)

@@ -1,10 +1,6 @@
 # AI エージェントからの利用
 
-単段ロケットの軌道最適化と開発用ベンチマークは、独立した`openTsiolkovsky-optimize`バイナリで実行します。
-そのschema・終了コード・例は[最適化の実装と検証](optimization.md)を参照してください。
-以下の既存シミュレータ/MCPの入出力は変更していません。
-
-OpenTsiolkovsky は、AI エージェントやスクリプトから次の 3 つの方法で操作できます。
+軌道最適化には別の [openTsiolkovsky-optimize](optimization.md) を使います。
 
 | 方法 | 向いている使い方 |
 | --- | --- |
@@ -12,33 +8,15 @@ OpenTsiolkovsky は、AI エージェントやスクリプトから次の 3 つ�
 | [MCP サーバー](#mcp-サーバー) | MCP クライアント（Claude Desktop、Claude Code、Cursor など）にツールとして組み込む |
 | [Web アプリの共有リンク](#web-アプリの共有リンク) | AI が作った設定を、人が Web アプリ（3D 地球儀・グラフ）で確かめる |
 
-どれも同じ Rust コア（`src/agent.rs`）を呼び、設定ファイルも同じ形式なので、結果は同じです。
-
-## 対応状況（v1.0.0 時点）
-
-| 項目 | 状況 |
-| --- | --- |
-| 設定ファイルの JSON Schema（`schema`、MCP `get_config_schema`） | ✅ 設定と分散ファイル（単位・既定値・説明つき） |
-| 設定の検証（`validate`） | ✅ 解析エラー・値の検証・読めない表・警告。すべて JSON パス付き |
-| 1 回の飛行（`run --json`、MCP `run_simulation`） | ✅ 概要・イベント・落下点・間引いた軌跡。全時系列は CSV ファイルで |
-| 分散解析（`monte-carlo`、MCP `run_monte_carlo`） | ✅ 1 回 10000 ケースまで（全 CPU コアで並列） |
-| Web アプリで開くリンク（`share`、MCP `create_share_link`） | ✅ CSV の表は埋め込み。リンクを開くのは人（AI に結果は返りません） |
-| 旧C++版の `param_*.json` | ✅ `convert`（MCP `convert_legacy_config`）で変換してから使います |
-| MCP の通信方式 | ✅ 標準入出力（ローカル）のみ。HTTP（リモート MCP）は未対応 |
-| MCP の機能 | ✅ ツールのみ。リソース・プロンプト・進捗通知は未対応 |
-| Web アプリを AI が直接操作する | ❌ 未対応。URL で設定を渡すことだけできます |
-| Web サイトの AI 向け案内 | ✅ `/llms.txt` |
-| Claude Code 用スキル | ✅ `.claude/skills/rocket-sim/`（このリポジトリで開いたとき） |
-
-物理モデルの範囲（3DoF のみなど）は [物理モデル](physics.md) を参照してください。
+CLI・MCP・Web は同じ [3DoF ソルバー](physics.md) と設定形式を使います。結果の比較と収束性チェックは CLI 専用です。
 
 ## 進め方
 
 1. 設定ファイルの形式を知る: `openTsiolkovsky-cli schema`（JSON Schema）、または [設定ファイル](configuration.md)
 2. 設定 JSON を書く（最小構成は下記）
 3. `validate` で確かめる
-4. `run --json` で飛ばし、`summary` を読む
-5. 必要なら `monte-carlo` で落下点の分散を出す
+4. `run CONFIG --json --no-files` で本体と分離物の `termination` を確認する
+5. 必要なら `monte-carlo` を実行し、`failed_cases` を確認してから統計を読む
 6. `share` で Web アプリのリンクを作り、人に見せる
 
 ### 間違えやすい点
@@ -46,7 +24,7 @@ OpenTsiolkovsky は、AI エージェントやスクリプトから次の 3 つ�
 - 各計算区間の時刻（`burn_start_s`、`burn_end_s`、`separation_time_s`、表の時刻）は**その区間の開始からの相対時刻**です。姿勢プログラム（`attitude`）の時刻だけは打ち上げからです。
 - `mass_initial_kg` は**その区間の割当質量**です（後続区間分を含みません）。通常は段単体の初期質量ですが、ブースタ近似では同時にコアが消費する推進剤も含みます。
 - 最終区間以外は `separation_time_s` が必要です。
-- `stages[]` と出力の `stage` は計算区間です。ブースタの分離前後で同じ実機の段を分割する場合があります。実機の段数は任意の `presentation.stage_count`、ブースタ本数は `presentation.booster_count` で指定できます。各区間の `presentation.name` / `separation_name` / `engine_continues` と投棄物の `display_name` は表示専用です。旧設定・数値計算・JSON出力キー・ID・終了コードは変更しません。`validate` の人向け表示は計算区間数を `calculation intervals` と表記します（[詳細](configuration.md#表示専用の構成名前)）。
+- `stages[]` と出力の `stage` は計算区間です。実機の段数や名称は [表示設定](configuration.md#表示専用の構成名前) を参照してください。
 - 空力（`aero`）は区間ごとです。その区間の機体全体と、区間末の分離物の落下計算に使います。
 - 知らないキーはエラーになります（`validate` が場所を示します）。
 
@@ -182,18 +160,21 @@ $B run minimal.json -o out/run1 --json --trajectory-points 3
 
 `status`、`name`、`cases`、`completed_cases`、`failed_cases`、`failure_reasons`、`failures`、`seed`、`dispersion`、`statistics`（物体ごとの平均落下点・誤差楕円。[出力ファイル](output.md#モンテカルロ)）、`warnings`、`files` を返します。
 
-### `diff` と `convergence`（CLIのみ）
+### 比較と収束性チェック
 
 ```bash
-$B diff out/first out/replay --json --check
+$B diff out/momo out/replay --json --check
 $B convergence examples/momo.json --abs-tol 0.01 --rel-tol 0.0001 --json --check
 ```
 
-どちらも `status: "ok"` は検査の実行成功を表し、判定は `passed` で確認します。`--check` があると不合格時にレポートを出した上で終了コード1を返します。許容差は有限かつ非負です。数値差の判定式は `|a-b| <= abs_tol + rel_tol × max(|a|, |b|)` で、絶対許容差の単位は各項目に従います。
+`status: "ok"` は検査の完了を表します。合否は `passed` で確認します。`--check` を付けると不合格時に終了コード1を返します。
 
-- `diff` は結果ディレクトリ同士、または概要JSON同士を比較します。ディレクトリでは設定・版・実行条件も調べ、記録時刻・所要時間・ファイル一覧・設定ハッシュは除きます。時系列CSVは読みません。既定は完全一致で、許容差を指定しても設定・実行条件・件数は厳密に比較します。イベントは区間・種類・物体名と出現順、分離物はIDで対応付けます。
-- `convergence` は元の設定、積分を細かくした2段階、さらに出力間隔を半分にした計4回を実行します。RK4は出力間隔を上限に刻みを半減、RK45は積分の絶対・相対許容誤差を各段階で10分の1にします。`runs[].metrics` に本体の終了高度・速度、最高高度、最大動圧、イベント時刻、本体と分離物の終了理由・時刻を記録します。隣り合う試行すべてが許容差内で、RK45の許容誤差を超えた最小刻みでの強制受理がなければ合格です。既定は `abs_tol=0.01`、`rel_tol=0.0001` です。これは選択した指標の感度検査で、物理モデルの妥当性や誤差上限を保証しません。
-- `comparisons[]` は `name`、`passed`、`differences` を持ちます。各差分は対応付け後の `path`、`kind`（`added`、`removed`、`changed`）、`before`、`after`、数値同士なら `delta`（後−前）を含みます。
+**diff** は概要JSONを比較します。ディレクトリを渡すと設定・版・実行条件も対象です。時系列CSV、記録時刻、所要時間、ファイル一覧、設定ハッシュは除きます。イベントは区間・種類・物体名・出現順、分離物はIDで対応付けます。既定は完全一致です。
+
+**convergence** は元の設定から積分を2段階細かくし、最後に出力間隔を半減して計4回実行します。RK4は出力間隔を上限に刻みを半減、RK45は積分許容誤差を10分の1にします。`runs[].metrics` に終了高度・速度、最高高度、最大動圧、イベント時刻、本体と分離物の終了理由・時刻を記録します。隣接試行の差がすべて許容範囲内で、RK45の強制受理がなければ合格です。物理モデルの妥当性は判定しません。
+
+- 数値判定は `|a-b| <= abs_tol + rel_tol × max(|a|, |b|)`。許容差は有限かつ非負で、上の例は収束検査の既定値です。設定・実行条件・件数は常に厳密に比較します。
+- `comparisons[].differences[]` に `path`、`kind`（`added`、`removed`、`changed`）、`before`、`after`、数値なら `delta`（後−前）が入ります。
 
 ## MCP サーバー
 
@@ -264,7 +245,8 @@ $B share examples/SS-520-4/ss520_4.json
 | --- | --- |
 | `src/agent.rs` | 共通の処理（Schema・検証・飛行・分散解析・変換・共有リンク）とエラーの種類。CLI と MCP の両方が呼びます |
 | `src/mcp.rs` | MCP サーバー（JSON-RPC の処理とツール定義）。外部の SDK は使っていません |
-| `src/main.rs` | CLI（サブコマンド、`--json`、終了ステータス） |
+| `src/main.rs`、`src/comparison.rs` | CLI と比較・収束検査 |
+| `src/agent/archive.rs` | 実行条件の保存と出力先の管理 |
 | `src/config/` | 設定の型（`///` コメントが JSON Schema の説明になります）、検証、旧形式の変換 |
 | `frontend/src/lib/share.ts`, `frontend/src/hooks/useShareLink.ts` | Web アプリ側の共有リンクの読み込み |
 | `frontend/public/llms.txt` | Web サイトの AI 向け案内 |

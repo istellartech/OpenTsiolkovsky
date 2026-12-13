@@ -1,13 +1,13 @@
 # Repository Guidelines
 
-> To *use* the simulator (fly vehicles, validate configs, run Monte Carlo, make web links) rather than develop it, read `docs/ai.md`: `openTsiolkovsky-cli run CONFIG --json`, `validate --json`, `schema`, `convert`, `share`, and the MCP server (`.mcp.json`). Claude Code also has the `rocket-sim` skill.
+> See [docs/ai.md](docs/ai.md) for CLI and MCP usage. For a JSON summary without files, use `openTsiolkovsky-cli run CONFIG --json --no-files`.
 
 ## Project Structure
-- `src/` Rust simulator: library, CLI binary (`main.rs`) and WASM bindings (`wasm.rs`).
+- `src/` Rust simulator: library, CLI (`main.rs`, `comparison.rs`) and WASM bindings (`wasm.rs`).
   - `config/`: the JSON configuration (types, tables, validation, conversion of legacy C++ `param_*.json`).
   - `vehicle.rs`: loaded vehicle model; `sim/`: solver (integration, forces, events, released bodies, output samples); `output.rs`: result files; `montecarlo.rs`; `physics/`, `math/`.
-  - `agent.rs` / `mcp.rs`: machine-readable interface for AI agents; spec and status in `docs/ai.md`.
-- `tests/` Integration tests: `cpp_reference.rs` converts legacy parameter files and compares against stored C++ output; `conservation.rs` checks energy and angular momentum.
+  - `agent.rs` / `mcp.rs` expose machine-readable operations. `agent/archive.rs` saves run metadata and resolved inputs.
+- `tests/` covers CLI behavior (`flight_cli.rs`), C++ regression (`cpp_reference.rs`) and physical invariants (`conservation.rs`).
 - `examples/` Vehicle configurations, shared with the web app's sample vehicles (`frontend/src/config/presets.ts` adds their descriptions and sources); `SS-520-4/` uses CSV tables; `dispersion.json`.
 - `frontend/` Web app (Vite+ / React / TypeScript); its config types in `frontend/src/lib/config.ts` mirror `src/config/mod.rs`.
 - `scripts/` WASM and Vercel build scripts. `docs/` Documentation.
@@ -15,7 +15,7 @@
 
 ## Commands
 - Rust: `cargo build --release`, `cargo test`, `cargo fmt && cargo clippy --all-targets -- -D warnings` (WASM: add `--target wasm32-unknown-unknown --features wasm --no-default-features`).
-- CLI: `cargo run --bin openTsiolkovsky-cli -- run examples/momo.json -o out`; also `monte-carlo`, `validate`, `schema [config|dispersion]`, `convert`, `share`, `mcp`.
+- CLI: `cargo run -- run examples/momo.json -o out/momo`. Use separate directories for `run` and `monte-carlo`. Test with `cargo test --test flight_cli`.
 - WASM: `bash scripts/wasm_build.sh` (outputs to `frontend/src/wasm`).
 - Frontend (`vp` from `frontend/node_modules/.bin`): `cd frontend && bun install && bun run dev`; check `bunx vp check` (`--fix` to format); test `bunx vp test run`; build `bun run build`.
 
@@ -23,7 +23,7 @@
 - After Rust changes run `cargo test`, fmt and clippy (native and WASM); after frontend changes run `bunx vp check` and `bunx vp test run`.
 - Configuration format: keep `src/config/mod.rs`, `frontend/src/lib/config.ts`, `frontend/src/lib/validation.ts`, the docs (`docs/configuration.md`) and `examples/` in step. Unknown keys are rejected by the solver.
 - Output format: `trajectory.csv` columns are the `Sample` fields (`src/sim/sample.rs`); keep column order and names stable and update `docs/output.md` with sample output when changing them.
-- Agent interface: keep JSON keys, error kinds and exit codes (0 ok, 1 failure, 2 usage, 3 invalid config) stable; document changes in `docs/ai.md`.
+- Agent interface: keep JSON keys, error kinds and exit codes (0 ok, 1 failure including failed `--check`, 2 usage, 3 invalid config) stable; document changes in `docs/ai.md`.
 - Physics: `tests/cpp_reference.rs` must keep passing; intended differences from the C++ version are listed in `docs/physics.md`.
 - Keep changes minimal and focused; match existing patterns.
 

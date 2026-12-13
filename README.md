@@ -28,13 +28,15 @@ Download the archive for your machine from [Releases](https://github.com/istella
 ```bash
 B=./openTsiolkovsky-cli                          # or ./target/release/openTsiolkovsky-cli
 
-$B run examples/momo.json -o out/momo            # trajectories, events, summary, resolved config and manifest
+$B validate examples/momo.json
+$B run examples/momo.json -o out/momo
 $B run out/momo/config.resolved.json -o out/replay
 $B diff out/momo out/replay --check
 $B convergence examples/momo.json --check
 $B monte-carlo examples/SS-520-4/ss520_4.json -n 500 -o out/ss520
-$B validate my_rocket.json                       # check a configuration without flying it
 ```
+
+Use `--auto-dir` for a fresh directory per run. With `--check`, `diff` and `convergence` exit with code 1 on a failed check.
 
 A configuration is a JSON file. Keys end in their unit, and anything that varies can be a constant, a table or a CSV file:
 
@@ -57,7 +59,7 @@ A configuration is a JSON file. Keys end in their unit, and anything that varies
 ### AI agents
 
 ```bash
-$B run examples/momo.json --json      # one JSON document on stdout
+$B run examples/momo.json --json --no-files  # one JSON document on stdout
 $B schema                             # JSON Schema of the configuration
 $B share examples/momo.json           # link that opens the vehicle in the web app
 claude mcp add opentsiolkovsky -- "$PWD/target/release/openTsiolkovsky-cli" mcp
@@ -70,7 +72,7 @@ See [docs/ai.md](docs/ai.md) for the JSON format, exit codes and MCP tools.
 The documents below are in Japanese.
 
 - [Configuration](docs/configuration.md): every key, units and defaults
-- [Output files](docs/output.md): `trajectory.csv`, `summary.json`, Monte Carlo files
+- [Output files](docs/output.md): trajectories, events, termination reasons and reproducible runs
 - [Physics models and numerics](docs/physics.md)
 - [Trajectory optimization](docs/optimization.md): single-stage MOMO and assumed multistage orbital payload optimization, native/WASI solver, browser forms, 3D results, saved runs and independent integration checks
 - [AI agents](docs/ai.md): JSON output, MCP server, share links

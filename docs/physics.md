@@ -114,9 +114,11 @@ a_rel = a − ω×(ω×r) − 2 ω×v_rel
 | 推進剤切れ | Illinois 法（質量） |
 | 離昇・レール端 | 二分法・Illinois 法 |
 
-イベントは `summary.json` と WASM の結果の `events`、CLI の表示に出ます。燃焼終了と分離のイベントには、その時点の軌道要素（点質量地球のケプラー要素）が付きます。
+本体のイベントは CLI の [events.csv](output.md#eventscsv) と、概要 JSON・WASM の `events` に記録します。燃焼終了と分離のイベントには、その時点の軌道要素（点質量地球のケプラー要素）が付きます。
 
 ### 精度
+
+積分設定と出力間隔の影響は `openTsiolkovsky-cli convergence CONFIG --check` で確認できます。[判定方法](ai.md#比較と収束性チェック)
 
 刻み幅を変えても、サンプル機体（`examples/`）の最高高度（出力点での最大値）はほとんど変わりません（差は 0.1 m 程度）。
 
