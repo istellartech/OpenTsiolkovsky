@@ -61,3 +61,48 @@ fn early_stop_near_pad_is_not_an_impact() {
     );
     assert!(result["summary"]["impact"].is_null());
 }
+
+#[test]
+fn archive_replays_without_original_tables() {
+    use sha2::{Digest, Sha256};
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let result = json(cli(dir).args(["run", &example("SS-520-4/ss520_4"), "--auto-dir"]));
+    let files = &result["files"];
+    let read = |key: &str| std::fs::read(dir.join(files[key].as_str().unwrap())).unwrap();
+    let manifest: Value = serde_json::from_slice(&read("manifest")).unwrap();
+    assert_eq!(
+        manifest["config_sha256"],
+        format!("{:x}", Sha256::digest(read("config")))
+    );
+    let replay = json(cli(dir).args(["run", files["config"].as_str().unwrap(), "--no-files"]));
+    assert!(replay.get("files").is_none());
+    assert_eq!(result["summary"], replay["summary"]);
+}
+
+#[test]
+fn prevent_stale_files_and_respect_no_clobber() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let run = || {
+        let mut c = cli(dir);
+        c.args(["run", &example("momo")]);
+        c
+    };
+    json(run().arg("--no-files"));
+    assert!(!dir.join("output").exists());
+    json(run().arg("--no-clobber"));
+    assert_eq!(
+        run().arg("--no-clobber").output().unwrap().status.code(),
+        Some(1)
+    );
+    let stale = dir.join("output/bodies");
+    std::fs::create_dir(&stale).unwrap();
+    std::fs::write(stale.join("stage1.csv"), "previous").unwrap();
+    assert_eq!(run().output().unwrap().status.code(), Some(1));
+    assert_eq!(
+        std::fs::read_to_string(stale.join("stage1.csv")).unwrap(),
+        "previous"
+    );
+    json(run().arg("--auto-dir"));
+}

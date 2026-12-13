@@ -5,6 +5,7 @@
 //! conversion and web app share links. Every result is a JSON value;
 //! failures are [`AgentError`] with a stable `kind`.
 
+mod archive;
 use crate::config::{
     self, Config, DirSource, Issue, LegacyConversion, Report, TableSource, convert_legacy,
     is_legacy,
@@ -156,8 +157,19 @@ impl ConfigInput {
     /// Parse, validate and load the tables
     pub fn load(&self) -> Result<Loaded, AgentError> {
         let config = self.parse()?;
+        let report = config::validate(&config);
+        if !report.is_valid() {
+            return Err(AgentError::invalid(report));
+        }
+        let config = config
+            .inline_tables(&self.source())
+            .map_err(|issues| AgentError {
+                kind: ErrorKind::InvalidConfig,
+                message: "tables could not be read".into(),
+                issues,
+            })?;
         let (vehicle, warnings) =
-            Vehicle::load(&config, &self.source()).map_err(AgentError::invalid)?;
+            Vehicle::load(&config, &config::NoFiles).map_err(AgentError::invalid)?;
         Ok(Loaded {
             config,
             vehicle,
@@ -228,6 +240,7 @@ pub fn run(input: &ConfigInput, options: &RunOptions) -> Result<Value, AgentErro
 
 /// Run an already validated configuration, keeping its display metadata available.
 pub fn run_loaded(loaded: &Loaded, options: &RunOptions) -> Result<Value, AgentError> {
+    let start = std::time::Instant::now();
     let flight = simulate(&loaded.vehicle);
     let summary = Summary::new(&loaded.vehicle, &flight).ok_or_else(|| {
         AgentError::new(ErrorKind::Simulation, "the simulation produced no samples")
@@ -249,8 +262,15 @@ pub fn run_loaded(loaded: &Loaded, options: &RunOptions) -> Result<Value, AgentE
         "warnings": warnings,
     });
     if let Some(dir) = &options.output_dir {
-        let files = write_flight(dir, &flight, &summary).map_err(|e| io_error(dir, e))?;
-        result["files"] = json!(files);
+        result["files"] = archive::save(
+            dir,
+            &loaded.config,
+            "run",
+            start.elapsed(),
+            json!({}),
+            |root| write_flight(root, &flight, &summary).map(|f| json!(f)),
+        )
+        .map_err(|e| io_error(dir, e))?;
     }
     if options.trajectory_points > 0 {
         result["trajectory"] = sample_trajectory(&flight.trajectory, options.trajectory_points);
@@ -316,6 +336,7 @@ pub fn monte_carlo(input: &ConfigInput, options: &MonteCarloOptions) -> Result<V
         ));
     }
     let loaded = input.load()?;
+    let start = std::time::Instant::now();
     let mc = MonteCarlo::run(
         &loaded.vehicle,
         &options.dispersion,
@@ -330,8 +351,15 @@ pub fn monte_carlo(input: &ConfigInput, options: &MonteCarloOptions) -> Result<V
     }
     result["warnings"] = json!(loaded.warnings);
     if let Some(dir) = &options.output_dir {
-        let files = write_monte_carlo(dir, &mc).map_err(|e| io_error(dir, e))?;
-        result["files"] = json!(files);
+        result["files"] = archive::save(
+            dir,
+            &loaded.config,
+            "monte-carlo",
+            start.elapsed(),
+            json!({"cases":options.cases,"seed":options.seed,"dispersion":options.dispersion}),
+            |root| write_monte_carlo(root, &mc).map(|f| json!(f)),
+        )
+        .map_err(|e| io_error(dir, e))?;
     }
     Ok(result)
 }
@@ -355,14 +383,7 @@ pub fn convert(text: &str, source: &dyn TableSource) -> Result<Value, AgentError
 /// `#c=` fragment (which never reaches the server)
 pub fn share_link(input: &ConfigInput, base_url: Option<&str>) -> Result<Value, AgentError> {
     let loaded = input.load()?;
-    let config = loaded
-        .config
-        .inline_tables(&input.source())
-        .map_err(|issues| AgentError {
-            kind: ErrorKind::InvalidConfig,
-            message: "tables could not be read".to_string(),
-            issues,
-        })?;
+    let config = loaded.config;
     let base = base_url
         .map(str::to_string)
         .or_else(|| std::env::var("OPENTSIOLKOVSKY_WEB_URL").ok())

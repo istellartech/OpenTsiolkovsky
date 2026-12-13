@@ -307,7 +307,19 @@ pub fn write_flight(
     for body in flight.bodies.iter().filter(|b| !b.trajectory.is_empty()) {
         let body_dir = dir.join("bodies");
         std::fs::create_dir_all(&body_dir)?;
+        if body.id.contains(['/', '\\']) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "body ID cannot contain path separators",
+            ));
+        }
         let path = body_dir.join(format!("{}.csv", body.id));
+        if bodies.contains(&path) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "duplicate body ID",
+            ));
+        }
         write_samples_csv(&path, &body.trajectory)?;
         bodies.push(path);
     }

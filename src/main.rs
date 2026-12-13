@@ -29,14 +29,57 @@ struct Cli {
     command: Command,
 }
 
+#[derive(clap::Args)]
+struct OutputArgs {
+    /// Output directory (default: output)
+    #[arg(short, long)]
+    output: Option<PathBuf>,
+    /// Write to a unique subdirectory under the output directory
+    #[arg(long, conflicts_with = "no_clobber")]
+    auto_dir: bool,
+    /// Require a new output directory
+    #[arg(long)]
+    no_clobber: bool,
+    /// Do not write any output files
+    #[arg(long,conflicts_with_all=["output","auto_dir","no_clobber"])]
+    no_files: bool,
+}
+
+impl OutputArgs {
+    fn directory(&self) -> Result<Option<PathBuf>, AgentError> {
+        if self.no_files {
+            return Ok(None);
+        }
+        let dir = self.output.as_deref().unwrap_or(Path::new("output"));
+        let create = || -> std::io::Result<PathBuf> {
+            if self.auto_dir {
+                std::fs::create_dir_all(dir)?;
+                return Ok(tempfile::Builder::new()
+                    .prefix("run-")
+                    .tempdir_in(dir)?
+                    .keep());
+            }
+            if self.no_clobber {
+                if let Some(parent) = dir.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::create_dir(dir)?;
+            }
+            Ok(dir.to_owned())
+        };
+        create()
+            .map(Some)
+            .map_err(|e| AgentError::new(ErrorKind::Io, format!("{}: {e}", dir.display())))
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Fly a vehicle and write trajectory.csv, summary.json and bodies/*.csv
     Run {
         config: String,
-        /// Output directory
-        #[arg(short, long, default_value = "output")]
-        output: PathBuf,
+        #[command(flatten)]
+        output: OutputArgs,
         /// Print the result as JSON (summary, warnings, files)
         #[arg(long)]
         json: bool,
@@ -56,9 +99,8 @@ enum Command {
         dispersion: Option<PathBuf>,
         #[arg(long, default_value_t = 1)]
         seed: u64,
-        /// Output directory
-        #[arg(short, long, default_value = "output")]
-        output: PathBuf,
+        #[command(flatten)]
+        output: OutputArgs,
         #[arg(long)]
         json: bool,
     },
@@ -236,9 +278,18 @@ fn validate(config: &str, json: bool) -> Result<ExitCode, AgentError> {
     })
 }
 
+fn print_destination(result: &Value) {
+    if let Some(path) = result["files"]["summary"]
+        .as_str()
+        .and_then(|s| Path::new(s).parent())
+    {
+        println!("\nWritten to {}/", path.display());
+    }
+}
+
 fn run(
     config: &str,
-    output: &Path,
+    output: &OutputArgs,
     json: bool,
     trajectory_points: usize,
 ) -> Result<ExitCode, AgentError> {
@@ -246,7 +297,7 @@ fn run(
     let result = agent::run_loaded(
         &loaded,
         &RunOptions {
-            output_dir: Some(output.to_path_buf()),
+            output_dir: output.directory()?,
             trajectory_points,
         },
     )?;
@@ -255,7 +306,7 @@ fn run(
     } else {
         print_warnings(&result);
         print_summary(&result["summary"], &loaded);
-        println!("\nWritten to {}/", output.display());
+        print_destination(&result);
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -384,7 +435,7 @@ fn monte_carlo(
     cases: u32,
     dispersion: Option<&Path>,
     seed: u64,
-    output: &Path,
+    output: &OutputArgs,
     json: bool,
 ) -> Result<ExitCode, AgentError> {
     let dispersion = match dispersion {
@@ -404,7 +455,7 @@ fn monte_carlo(
             cases,
             seed,
             dispersion,
-            output_dir: Some(output.to_path_buf()),
+            output_dir: output.directory()?,
         },
     )?;
     if json {
@@ -426,7 +477,7 @@ fn monte_carlo(
             f(&s["ellipse_azimuth_deg"]),
         );
     }
-    println!("\nWritten to {}/", output.display());
+    print_destination(&result);
     Ok(ExitCode::SUCCESS)
 }
 
