@@ -8,6 +8,7 @@ import {
   requestFingerprint,
   samePhysicalProblem,
   numericDraftValue,
+  raisePhaseFloors,
   sectionForPath,
 } from './optimization-input'
 
@@ -125,6 +126,17 @@ describe('optimization form input', () => {
     expect(inspected.input).not.toBeNull()
     expect(inspected.issues.length).toBeGreaterThan(0)
   })
+  it('keeps independent altitude constraints until explicitly raised to the new site', () => {
+    const original = read('two_stage_80t_500km_43deg')
+    const moved = editOptimizationInput(original, 'problem.vehicle.launch', { ...original.problem.vehicle.launch, altitude_m: 276 })
+    if (moved.problem.kind !== 'multi_stage') throw new Error('expected multiple stages')
+    expect(moved.problem.phases).toEqual(original.problem.phases)
+    const fixed = raisePhaseFloors(moved)
+    if (fixed.problem.kind !== 'multi_stage') throw new Error('expected multiple stages')
+    expect(fixed.problem.phases.map((s) => s.min_altitude_m)).toEqual(moved.problem.phases.map((s) => Math.max(276, s.min_altitude_m)))
+    expect(inspectOptimizationInput(JSON.stringify(fixed)).issues).toEqual([])
+    expect(moved.problem.phases[0].min_altitude_m).toBe(15)
+  })
   it('takes inventory and initial-guess issues to the corresponding forms', () => {
     expect(sectionForPath('problem.stages.0.reserve_kg')).toBe('vehicle')
     expect(sectionForPath('problem.stages.0.max_total_burn_s')).toBe('vehicle')
@@ -132,9 +144,9 @@ describe('optimization form input', () => {
     expect(sectionForPath('problem.phases.1.initial_attitude_end_deg.0')).toBe('numerics')
     expect(sectionForPath('problem.minimum_downrange_m')).toBe('constraints')
     expect(sectionForPath('problem.orbit.radius_tolerance_m')).toBe('numerics')
-    expect(sectionForPath('problem.vehicle.launch.time_utc')).toBe('numerics')
+    expect(sectionForPath('problem.vehicle.launch.time_utc')).toBe('mission')
     expect(sectionForPath('problem.net_payload_kg.initial')).toBe('numerics')
-    expect(sectionForPath('problem.vehicle.stages.0.engine.nozzle_exit_area_m2')).toBe('numerics')
+    expect(sectionForPath('problem.vehicle.stages.0.engine.nozzle_exit_area_m2')).toBe('vehicle')
     expect(sectionForPath('problem.validation.position_m')).toBe('numerics')
   })
 })

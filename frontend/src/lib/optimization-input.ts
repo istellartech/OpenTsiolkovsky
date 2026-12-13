@@ -148,6 +148,7 @@ export interface OptimizationInput {
 }
 export type EditorSection = 'mission' | 'vehicle' | 'sequence' | 'constraints' | 'numerics' | 'json'
 export interface InputIssue {
+  fix?: 'raisePhaseFloors'
   path: string
   message: string
 }
@@ -369,7 +370,11 @@ export function optimizationInputIssues(input: OptimizationInput): InputIssue[] 
       if (phase.stage !== stageIndex)
         add(`${path}.stage`, tr('段分離の順序と使用段が一致していません。', 'The active stage does not match the separation sequence.'))
       if (phase.min_altitude_m < (p.vehicle.launch.altitude_m ?? 0))
-        add(`${path}.min_altitude_m`, tr('最低高度を発射地点以上にしてください。', 'Minimum altitude must be at or above the launch site.'))
+        issues.push({
+          path: `${path}.min_altitude_m`,
+          fix: 'raisePhaseFloors',
+          message: tr('最低高度を発射地点以上にしてください。', 'Minimum altitude must be at or above the launch site.'),
+        })
       if (
         phase.vertical &&
         (i !== 0 ||
@@ -409,7 +414,7 @@ export function optimizationInputIssues(input: OptimizationInput): InputIssue[] 
     if (p.phases[p.phases.length - 1]?.end_event !== 'deploy_payload')
       add('problem.phases', tr('最終イベントに衛星分離が必要です。', 'The final event must deploy the payload.'))
     if (p.phases.reduce((n, phase) => n + phase.intervals, 0) > 64)
-      add('problem.phases', tr('区間数の合計は64以下にしてください。', 'The mesh must contain at most 64 intervals.'))
+      add('problem.phases.0.intervals', tr('区間数の合計は64以下にしてください。', 'The mesh must contain at most 64 intervals.'))
     if (p.phases.reduce((t, phase) => t + phase.duration_s.upper, 0) > p.vehicle.simulation.end_time_s)
       add(
         'problem.vehicle.simulation.end_time_s',
@@ -499,6 +504,17 @@ export function editOptimizationInput(input: OptimizationInput, path: string, va
   }
   return out
 }
+/** Explicit correction only: choosing a site must not overwrite phase constraints. */
+export function raisePhaseFloors(input: OptimizationInput): OptimizationInput {
+  const p = input.problem
+  if (p.kind !== 'multi_stage') return input
+  const altitude = p.vehicle.launch.altitude_m ?? 0
+  return {
+    ...input,
+    problem: { ...p, phases: p.phases.map((phase) => (phase.min_altitude_m < altitude ? { ...phase, min_altitude_m: altitude } : phase)) },
+  }
+}
+
 export function phaseViews(p: OptimizationProblem): PhaseView[] {
   if (p.kind === 'multi_stage') {
     let time = 0
@@ -564,9 +580,8 @@ export function sectionForPath(path: string): EditorSection {
   if (/^solver\.(scaling|hessian|kkt_scaling)/.test(path)) return 'json'
   if (path.startsWith('solver') || /degree|intervals|validation\.|simulation\.|initial_azimuth|initial_pitch|initial_attitude/.test(path))
     return 'numerics'
-  if (/^problem\.(vehicle\.launch\.(altitude_m|time_utc)|data_source|net_payload_kg\.initial|orbit\..*tolerance)/.test(path))
-    return 'numerics'
-  if (/nozzle_exit_area_m2|aero\.diameter_m|max_ignitions|fairing_off_area_scale/.test(path)) return 'numerics'
+  if (/^problem\.(net_payload_kg\.initial|orbit\..*tolerance)/.test(path)) return 'numerics'
+  if (/data_source|fairing_off_area_scale|reserve_propellant_kg/.test(path)) return 'vehicle'
   if (/stages|dry_mass|propellant_mass|fairing_kg|adapter/.test(path)) return 'vehicle'
   if (/max_|minimum_|min_altitude|reserve|tolerance|bounds_deg|fairing_release/.test(path)) return 'constraints'
   if (/phases|duration|vertical_ascent|burn_end/.test(path)) return 'sequence'

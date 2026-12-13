@@ -185,7 +185,7 @@ export function ConstraintFields({ p }: { p: MultiStageInput | SingleStageInput 
       )}
     >
       {groups.map((group, index) => (
-        <details key={group.id} open={index === 0} data-opt-details className="border-t border-line pt-2">
+        <details key={group.id} open={index === 0} className="border-t border-line pt-2">
           <summary className="cursor-pointer text-[13px] font-medium">{group.title}</summary>
           <p className="my-2 text-[11px] leading-relaxed text-ink-3">{group.help}</p>
           <div className="space-y-3">
@@ -205,10 +205,7 @@ export function ConstraintFields({ p }: { p: MultiStageInput | SingleStageInput 
         </details>
       ))}
       <p className="text-[11px] text-ink-3">
-        {tr(
-          '推進剤予備量・着火回数は「機体」と「その他の設定」で指定します。',
-          'Propellant reserves and ignition counts are configured under Vehicle and More settings settings.',
-        )}
+        {tr('推進剤予備量・着火回数は「機体」で指定します。', 'Propellant reserves and ignition counts are configured under Vehicle.')}
       </p>
       {ctx.disabled ? (
         <p className="text-[11px] text-ink-3">{tr('実行中の拘束条件は固定されています。', 'Constraints are frozen during the run.')}</p>

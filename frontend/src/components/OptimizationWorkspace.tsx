@@ -7,6 +7,7 @@ import { fileBase, saveFile } from '../lib/download'
 import { refineFlightMesh } from '../lib/optimization'
 import {
   editOptimizationInput,
+  raisePhaseFloors,
   inspectOptimizationInput,
   inputTitle,
   isRocketInput,
@@ -144,7 +145,7 @@ export function OptimizationWorkspace({
     return inspectOptimizationInput(draft.raw)
   }, [draft.raw, lang])
   const input = inspected.input
-  const issues = useMemo(() => {
+  const issues = useMemo<InputIssue[]>(() => {
     void lang
     const numeric = Object.entries(draft.fields)
       .filter(([, v]) => numericDraftValue(v) === null)
@@ -153,6 +154,8 @@ export function OptimizationWorkspace({
       (issue, i, all) => all.findIndex((v) => v.path === issue.path && v.message === issue.message) === i,
     )
   }, [draft.fields, inspected.issues, lang])
+  const floors = issues.filter((i) => i.fix === 'raisePhaseFloors')
+  const otherIssues = issues.filter((i) => !i.fix)
   const section = draft.section
   const ready = hydrated && !!input && !issues.length
   const latest = opt.runs[0]
@@ -331,8 +334,9 @@ export function OptimizationWorkspace({
       const fields = Array.from(editor.current?.querySelectorAll<HTMLElement>('[data-opt-field]') ?? [])
       const found =
         fields.find((el) => el.dataset.optField === issue.path) ?? fields.find((el) => issue.path.startsWith(`${el.dataset.optField}.`))
-      const group = found?.closest<HTMLDetailsElement>('details[data-opt-details]')
-      if (group) group.open = true
+      for (let el = found?.parentElement; el; el = el.parentElement) {
+        if (el instanceof HTMLDetailsElement) el.open = true
+      }
       found?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       found?.querySelector<HTMLElement>('input,textarea,button,select')?.focus()
     })
@@ -705,7 +709,27 @@ export function OptimizationWorkspace({
                     {tr(`${issues.length}件の入力を確認してください`, `${issues.length} input issues to review`)}
                   </p>
                   <ul className="mt-2 space-y-1">
-                    {issues.slice(0, 6).map((issue, i) => (
+                    {floors.length > 0 && rocket && (
+                      <li className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          className="text-xs text-danger underline underline-offset-2"
+                          onClick={() => focusIssue(floors[0])}
+                        >
+                          {tr(
+                            `発射地点より低い最低高度が ${floors.length} 区間あります`,
+                            `Minimum altitude below launch site in ${floors.length} phases`,
+                          )}
+                        </button>
+                        <button type="button" disabled={opt.running} className={optButton} onClick={() => replace(raisePhaseFloors)}>
+                          {tr(
+                            `該当区間を ${rocket.vehicle.launch.altitude_m ?? 0} m に揃える`,
+                            `Set those floors to ${rocket.vehicle.launch.altitude_m ?? 0} m`,
+                          )}
+                        </button>
+                      </li>
+                    )}
+                    {otherIssues.slice(0, 6).map((issue, i) => (
                       <li key={`${issue.path}-${i}`}>
                         <button
                           type="button"
@@ -763,9 +787,13 @@ export function OptimizationWorkspace({
                   <div className={cn(section === 'mission' && rocket && 'grid items-start gap-4 @min-[780px]:grid-cols-[1.2fr_1fr]')}>
                     <div className="min-w-0 space-y-4">
                       <OptimizationEditor input={input} section={section} onJson={() => onSection('json')} />
-                      {section === 'mission' && rocket && <MissionLinks p={rocket} onSection={onSection} />}
                     </div>
-                    {section === 'mission' && rocket && <VehicleSummary p={rocket} onEdit={() => onSection('vehicle')} />}
+                    {section === 'mission' && rocket && (
+                      <div className="min-w-0 space-y-4">
+                        <VehicleSummary p={rocket} onEdit={() => onSection('vehicle')} />
+                        <MissionLinks p={rocket} onSection={onSection} />
+                      </div>
+                    )}
                   </div>
                 </OptimizationEditorContext.Provider>
               ) : (

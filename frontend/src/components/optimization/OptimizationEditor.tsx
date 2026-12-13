@@ -1,3 +1,6 @@
+import { refineFlightMesh } from '../../lib/optimization'
+import { optButton } from './styles'
+import { LaunchFields } from './LaunchFields'
 import { useContext, type ReactNode } from 'react'
 import { tr } from '../../lib/i18n'
 import type { Bounds, EditorSection, MultiStageInput, OptimizationInput, SingleStageInput } from '../../lib/optimization-input'
@@ -29,7 +32,12 @@ export function OptimizationEditor({
   if (!isRocketInput(p)) return <BenchmarkFields input={input} onJson={onJson} />
   return (
     <div className="space-y-3">
-      {section === 'mission' ? <MissionFields p={p} /> : null}
+      {section === 'mission' ? (
+        <>
+          <MissionFields p={p} />
+          <LaunchFields p={p} />
+        </>
+      ) : null}
       {section === 'vehicle' ? <VehicleFields p={p} /> : null}
       {section === 'sequence' ? <SequenceFields p={p} /> : null}
       {section === 'constraints' ? <ConstraintFields p={p} /> : null}
@@ -75,7 +83,7 @@ function RangeField({
 
 function MissionFields({ p }: { p: Rocket }) {
   return (
-    <OptGroup className="[&_label]:text-xs [&_input]:min-h-9" title={tr('目標と発射地点', 'Target and launch site')}>
+    <OptGroup className="[&_label]:text-xs [&_input]:min-h-9" title={tr('目標と搭載量', 'Target and payload')}>
       <div className="grid gap-3 @min-[320px]:grid-cols-2">
         {p.kind === 'multi_stage' ? (
           <>
@@ -110,18 +118,6 @@ function MissionFields({ p }: { p: Rocket }) {
             />
           </>
         )}
-        <OptNumber
-          path="problem.vehicle.launch.latitude_deg"
-          label={tr('発射地点の緯度', 'Launch latitude')}
-          value={p.vehicle.launch.latitude_deg}
-          unit="°N"
-        />
-        <OptNumber
-          path="problem.vehicle.launch.longitude_deg"
-          label={tr('発射地点の経度', 'Launch longitude')}
-          value={p.vehicle.launch.longitude_deg}
-          unit="°E"
-        />
         {p.kind === 'multi_stage' ? (
           <RangeField
             path="problem.net_payload_kg"
@@ -157,7 +153,7 @@ function VehicleFields({ p }: { p: Rocket }) {
     path: (i: number) => string
     value: (i: number) => number
     field?: StageField
-    hint?: string
+    integer?: boolean
   }[] = multi
     ? [
         {
@@ -212,6 +208,28 @@ function VehicleFields({ p }: { p: Rocket }) {
           value: () => p.reserve_propellant_kg,
         },
       ]
+  rows.push(
+    {
+      label: tr('代表直径', 'Reference diameter'),
+      unit: 'm',
+      path: (i) => `problem.vehicle.stages.${i}.aero.diameter_m`,
+      value: (i) => p.vehicle.stages[i]?.aero?.diameter_m ?? 0.5,
+    },
+    {
+      label: tr('ノズル出口面積', 'Nozzle exit area'),
+      unit: 'm²',
+      path: (i) => `problem.vehicle.stages.${i}.engine.nozzle_exit_area_m2`,
+      value: (i) => p.vehicle.stages[i]?.engine?.nozzle_exit_area_m2 ?? 0,
+    },
+  )
+  if (multi)
+    rows.push({
+      label: tr('着火回数の上限', 'Max ignitions'),
+      unit: '',
+      integer: true,
+      path: (i) => `problem.stages.${i}.max_ignitions`,
+      value: (i) => p.stages[i].max_ignitions,
+    })
   const stages = metrics.stages
   return (
     <OptGroup
@@ -254,6 +272,7 @@ function VehicleFields({ p }: { p: Rocket }) {
                         value={row.value(i)}
                         unit={row.unit}
                         scale={row.scale}
+                        integer={row.integer}
                         onValue={row.field ? stageEdit(i, row.field) : undefined}
                       />
                     </td>
@@ -279,6 +298,12 @@ function VehicleFields({ p }: { p: Rocket }) {
           </table>
           {multi ? (
             <div className={cn(grid4, 'mt-2')}>
+              <OptNumber
+                path="problem.fairing_off_area_scale"
+                label={tr('投棄後の空力面積倍率', 'Area scale after jettison')}
+                value={p.fairing_off_area_scale}
+                unit="×"
+              />
               <OptNumber path="problem.fairing_kg" label={tr('フェアリング', 'Fairing')} value={p.fairing_kg} unit="kg" />
               <OptNumber
                 path="problem.payload_adapter_kg"
@@ -289,6 +314,19 @@ function VehicleFields({ p }: { p: Rocket }) {
             </div>
           ) : null}
         </div>
+        <Sub title={tr('データの出典・仮定', 'Sources and assumptions')}>
+          <OptText path="problem.data_source" label={tr('機体全体', 'Vehicle')} value={p.data_source} multiline />
+          {multi &&
+            p.stages.map((stage, i) => (
+              <OptText
+                key={i}
+                path={`problem.stages.${i}.source`}
+                label={tr(`第${i + 1}段`, `Stage ${i + 1}`)}
+                value={stage.source}
+                multiline
+              />
+            ))}
+        </Sub>
         <div className="xl:hidden">
           <VehicleSummary p={p} />
         </div>
@@ -297,7 +335,15 @@ function VehicleFields({ p }: { p: Rocket }) {
   )
 }
 
-function CompactNumber(props: { path: string; label: string; value: number; unit: string; scale?: number; onValue?: (v: number) => void }) {
+function CompactNumber(props: {
+  path: string
+  label: string
+  value: number
+  unit: string
+  scale?: number
+  integer?: boolean
+  onValue?: (v: number) => void
+}) {
   return (
     <div className="[&_label]:sr-only">
       <OptNumber {...props} />
@@ -497,78 +543,36 @@ function SequenceFields({ p }: { p: Rocket }) {
   )
 }
 
+function MeshAction({ p }: { p: Rocket }) {
+  const ctx = useContext(OptimizationEditorContext)
+  const count = p.kind === 'multi_stage' ? p.phases.reduce((n, phase) => n + phase.intervals, 0) : p.burn_intervals + p.coast_intervals
+  const limit = p.kind === 'multi_stage' ? Math.min(64, 16 * p.phases.length) : 28
+  const blocked = ctx.issues.some((i) => /degree|intervals/.test(i.path)) || (count >= limit && p.degree >= 8)
+  const refine = () =>
+    ctx.replace((input) => {
+      const refined: OptimizationInput = JSON.parse(refineFlightMesh(JSON.stringify(input)))
+      return { ...input, problem: refined.problem }
+    })
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-xs text-ink-2">{tr(`計 ${count} 分割・${p.degree} 次`, `${count} intervals · degree ${p.degree}`)}</span>
+      <button type="button" className={optButton} disabled={ctx.disabled || blocked} onClick={refine}>
+        {tr('メッシュを一括調整', 'Refine mesh')}
+      </button>
+    </div>
+  )
+}
 function AdvancedFields({ input, p, onJson }: { input: OptimizationInput; p: Rocket; onJson: () => void }) {
   return (
     <>
-      <Sub title={tr('打上げ条件と出典', 'Launch details and provenance')}>
-        <OptText path="problem.vehicle.name" label={tr('ケース名', 'Case name')} value={p.vehicle.name} />
-        <div className={grid}>
-          <OptNumber
-            path="problem.vehicle.launch.altitude_m"
-            label={tr('発射地点の標高', 'Launch-site elevation')}
-            value={p.vehicle.launch.altitude_m ?? 0}
-            unit="m"
-          />
-          <OptText
-            path="problem.vehicle.launch.time_utc"
-            label={tr('打上げ日時（UTC）', 'Launch time (UTC)')}
-            value={p.vehicle.launch.time_utc ?? '2000-01-01T00:00:00Z'}
-            hint={tr('例：2026-10-19T00:00:00Z', 'Example: 2026-10-19T00:00:00Z')}
-          />
-        </div>
-        <OptText
-          path="problem.data_source"
-          label={tr('データの出典・仮定', 'Data sources and assumptions')}
-          value={p.data_source}
-          multiline
-        />
-      </Sub>
-      <Sub title={tr('エンジン・空力の形状', 'Engine and aerodynamic geometry')}>
-        {p.vehicle.stages.map((stage, i) => (
-          <div key={i} className={grid3}>
-            <OptNumber
-              path={`problem.vehicle.stages.${i}.engine.nozzle_exit_area_m2`}
-              label={tr(`第${i + 1}段 ノズル出口面積`, `Stage ${i + 1} nozzle exit area`)}
-              value={stage.engine?.nozzle_exit_area_m2 ?? 0}
-              unit="m²"
-              hint={
-                i === 0
-                  ? tr('地上では推力が出口面積×大気圧だけ減ります。', 'Sea-level thrust drops by exit area × ambient pressure.')
-                  : undefined
-              }
-            />
-            <OptNumber
-              path={`problem.vehicle.stages.${i}.aero.diameter_m`}
-              label={tr(`第${i + 1}段 代表直径`, `Stage ${i + 1} reference diameter`)}
-              value={stage.aero?.diameter_m ?? 0.5}
-              unit="m"
-            />
-            {p.kind === 'multi_stage' && p.stages[i] ? (
-              <OptNumber
-                path={`problem.stages.${i}.max_ignitions`}
-                label={tr(`第${i + 1}段 着火回数の上限`, `Stage ${i + 1} max ignitions`)}
-                value={p.stages[i].max_ignitions}
-                integer
-              />
-            ) : null}
-          </div>
-        ))}
-        {p.kind === 'multi_stage' ? (
-          <OptNumber
-            path="problem.fairing_off_area_scale"
-            label={tr('フェアリング投棄後の空力面積倍率', 'Aerodynamic area scale after fairing jettison')}
-            value={p.fairing_off_area_scale}
-            unit="×"
-          />
-        ) : null}
-      </Sub>
       <Sub
         title={tr('計算メッシュ', 'Computation mesh')}
         note={tr(
-          '軌道を区間に分け、各区間を多項式で近似します。区間を増やすと精度が上がり、計算は遅くなります。結果の検証が不合格なら増やしてください。',
-          'The trajectory is split into intervals, each approximated by a polynomial. More intervals are more accurate and slower. Increase them if validation fails.',
+          '一括調整では上限の範囲で各区間の分割数と多項式の次数を増やします。計算時間は長くなります。',
+          'Refinement increases interval counts and polynomial degree within their limits. This increases solve time.',
         )}
       >
+        <MeshAction p={p} />
         <OptNumber path="problem.degree" label={tr('多項式の次数（3〜8）', 'Polynomial degree (3–8)')} value={p.degree} integer />
         <div className={grid4}>
           {p.kind === 'multi_stage' ? (
@@ -592,8 +596,8 @@ function AdvancedFields({ input, p, onJson }: { input: OptimizationInput; p: Roc
       <Sub
         title={tr('初期推定', 'Initial guess')}
         note={tr(
-          '各区間の終わりの姿勢の目安。最適解である必要はありませんが、大きく外れると収束しにくくなります。',
-          'Rough attitude at the end of each segment. It need not be optimal, but a poor guess slows or prevents convergence.',
+          '機体の取り込み時に設定されます。収束しない場合に調整してください。',
+          'Initialized on import. Adjust if the solver does not converge.',
         )}
       >
         {p.kind === 'multi_stage' ? (
@@ -604,26 +608,31 @@ function AdvancedFields({ input, p, onJson }: { input: OptimizationInput; p: Roc
               value={p.initial_azimuth_deg}
               unit="°"
             />
-            {p.phases.map((phase, i) =>
-              phase.vertical ? null : (
-                <div key={i} className={grid3}>
-                  <p className="self-center text-[12px] text-ink-2">{phaseLabel(p.phases, i, p.vehicle)}</p>
-                  <OptNumber
-                    path={`problem.phases.${i}.initial_attitude_end_deg.0`}
-                    label={tr('方位角', 'Azimuth')}
-                    value={phase.initial_attitude_end_deg[0]}
-                    unit="°"
-                  />
-                  <OptNumber
-                    path={`problem.phases.${i}.initial_attitude_end_deg.1`}
-                    label={tr('仰角', 'Elevation')}
-                    value={phase.initial_attitude_end_deg[1]}
-                    unit="°"
-                  />
-                </div>
-              ),
-            )}
             <InitialGuessFields p={p} />
+            <details>
+              <summary className="cursor-pointer text-xs text-signal">{tr('区間ごとの姿勢を調整', 'Adjust attitude by phase')}</summary>
+              <div className="mt-3 space-y-2">
+                {p.phases.map((phase, i) =>
+                  phase.vertical ? null : (
+                    <div key={i} className={grid3}>
+                      <p className="self-center text-[12px] text-ink-2">{phaseLabel(p.phases, i, p.vehicle)}</p>
+                      <OptNumber
+                        path={`problem.phases.${i}.initial_attitude_end_deg.0`}
+                        label={tr('方位角', 'Azimuth')}
+                        value={phase.initial_attitude_end_deg[0]}
+                        unit="°"
+                      />
+                      <OptNumber
+                        path={`problem.phases.${i}.initial_attitude_end_deg.1`}
+                        label={tr('仰角', 'Elevation')}
+                        value={phase.initial_attitude_end_deg[1]}
+                        unit="°"
+                      />
+                    </div>
+                  ),
+                )}
+              </div>
+            </details>
           </>
         ) : (
           <OptNumber
@@ -704,7 +713,7 @@ function InitialGuessFields({ p }: { p: MultiStageInput }) {
 }
 function Sub({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <details className="rounded-lg border border-line bg-surface" data-opt-details>
+    <details className="rounded-lg border border-line bg-surface">
       <summary className="cursor-pointer px-4 py-3.5 text-[13px] font-medium marker:text-ink-3 hover:text-signal">{title}</summary>
       <div className="space-y-3 border-t border-line p-4">
         {note && <p className="text-xs leading-relaxed text-ink-2">{note}</p>}
