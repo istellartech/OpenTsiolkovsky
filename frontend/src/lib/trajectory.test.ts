@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { BodyJson, FlightEventJson, Sample } from './simulation'
 import { indexAt, sampleAt, samplesToCsv, trackFromOutput } from './trajectory'
+import { flightPlot, axisTicks } from './flightPlot'
 import { generateKML } from './kml'
 
 const ZERO: Sample = {
@@ -219,5 +220,40 @@ describe('trackFromOutput', () => {
     expect(kml).toContain('<name>A &amp; B Trajectory</name>')
     // launch + path + events (no liftoff) + per released body: path and impact (if any)
     expect(kml.match(/<Placemark>/g)).toHaveLength(2 + track.events.length - 1 + 3)
+  })
+})
+
+describe('flight overview', () => {
+  it('uses the located apogee and respects a time limit close to the ground', () => {
+    const out = {
+      trajectory: hop(),
+      events: EVENTS.filter((e) => e.kind !== 'impact'),
+      bodies: [],
+      summary: { termination: { reason: 'simulation_time_limit' }, maxima: { altitude_m: { value: 100012, time_s: 20.04 } } },
+    }
+    const track = trackFromOutput(out)!
+    expect(track.impact).toBeNull()
+    expect(track.events[track.events.length - 1].landed).toBe(false)
+    const plot = flightPlot(track, 'alt')
+    expect(plot.high).toBeCloseTo(100.012)
+    expect(plot.peak.t).toBe(20.04)
+    expect(plot.path).toContain('501.00,')
+    expect(track.raw).toEqual(hop())
+  })
+  it('retains transient extrema while limiting the size of long plots', () => {
+    const trajectory = Array.from({ length: 10000 }, (_, i) => ({ ...ZERO, time_s: i + 30, speed_earth_mps: i === 57 ? 1400 : 50 }))
+    const track = trackFromOutput({ trajectory, events: [], bodies: [] })!
+    const plot = flightPlot(track, 'groundSpeed')
+    expect(plot.high).toBe(1400)
+    expect(plot.peak.t).toBe(87)
+    expect(plot.x(30)).toBe(0)
+    expect(plot.x(10029)).toBe(1)
+    expect(plot.path.split('L').length).toBeLessThan(1300)
+    expect(plot.path).not.toContain('NaN')
+  })
+  it('produces readable ticks for small and large intervals', () => {
+    expect(axisTicks(0, 406.4, 5)).toEqual([0, 100, 200, 300, 400])
+    expect(axisTicks(0, 0.01, 5)).toEqual([0, 0.002, 0.004, 0.006, 0.008, 0.01])
+    expect(axisTicks(0, 0, 5)).toEqual([0])
   })
 })

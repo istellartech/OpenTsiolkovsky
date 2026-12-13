@@ -236,7 +236,10 @@ function toTrackSample(s: Sample): TrackSample {
 }
 
 /** Track of a solver run; null when it produced fewer than two usable samples. */
-export function trackFromOutput(output: Pick<SimulationOutput, 'trajectory' | 'events' | 'bodies'>, config?: Config): Track | null {
+export function trackFromOutput(
+  output: Pick<SimulationOutput, 'trajectory' | 'events' | 'bodies' | 'summary'>,
+  config?: Config,
+): Track | null {
   const input = output.trajectory
   if (!input || input.length < 2) return null
   // Keep everything up to the first non-physical sample.
@@ -276,8 +279,11 @@ export function trackFromOutput(output: Pick<SimulationOutput, 'trajectory' | 'e
     maxAccel = Math.max(maxAccel, Math.abs(s.accelAxial))
   }
 
-  const landed = last.alt <= 1
-  const apogee = samples[apogeeIdx]
+  const reason = output.summary?.termination?.reason
+  const landed = cut === -1 && (reason ? reason === 'impact' : last.alt <= 1)
+  const peak = output.summary?.maxima?.altitude_m
+  const apogee =
+    peak && peak.time_s <= last.t && peak.value >= samples[apogeeIdx].alt ? { alt: peak.value, t: peak.time_s } : samples[apogeeIdx]
   return {
     samples,
     raw,

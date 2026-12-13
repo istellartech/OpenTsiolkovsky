@@ -114,6 +114,10 @@ export type FlightEventJson = {
 export type Issue = { path: string; message: string }
 
 export type SimulationOutput = {
+  summary?: {
+    termination?: { reason: string }
+    maxima?: { altitude_m: { value: number; time_s: number } }
+  } | null
   trajectory: Sample[]
   events: FlightEventJson[]
   bodies: BodyJson[]
