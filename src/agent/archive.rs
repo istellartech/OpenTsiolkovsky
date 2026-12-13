@@ -1,7 +1,9 @@
 //! Prepare all artifacts before replacing a previous run. The manifest is
 //! published last, so an interrupted update cannot retain an old manifest.
-use super::*;
+use crate::Config;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
 use std::{
     fs, io,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -21,7 +23,12 @@ pub(super) fn save(
     let mut files = write(root)?;
     let resolved = root.join("config.resolved.json");
     let mut snapshot = json!(config);
-    snapshot["simulation"]["integrator"] = json!(config.simulation.integrator);
+    snapshot["simulation"]["integrator"] = json!(
+        config
+            .simulation
+            .integrator
+            .resolved(config.simulation.output_step_s)
+    );
     snapshot["wind"] = json!(config.wind);
     snapshot["atmosphere"] = json!(config.atmosphere);
     let bytes = serde_json::to_vec_pretty(&snapshot)?;
@@ -78,6 +85,20 @@ fn publish_locked(dir: &Path, root: &Path, paths: &[PathBuf]) -> io::Result<()> 
             ),
         )
     };
+    // New artifact names may belong to another application in a shared directory.
+    let previous = dir.join("manifest.json");
+    if previous.is_symlink() {
+        return Err(conflict(&previous));
+    }
+    if previous.exists() {
+        let metadata: Value =
+            serde_json::from_reader(fs::File::open(&previous)?).map_err(|_| conflict(&previous))?;
+        if metadata["simulator"] != env!("CARGO_PKG_NAME") || metadata["schema_version"] != 1 {
+            return Err(conflict(&previous));
+        }
+    } else if dir.join("config.resolved.json").exists() {
+        return Err(conflict(&dir.join("config.resolved.json")));
+    }
     let bodies = dir.join("bodies");
     if bodies.is_symlink() {
         return Err(conflict(&bodies));

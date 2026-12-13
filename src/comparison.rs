@@ -293,9 +293,9 @@ pub fn convergence(config: &str, tol: Tolerance, checks: &Checks) -> Result<Exit
         if i == 3 {
             vehicle.output_step *= 0.5;
         } else {
-            vehicle.integrator = match vehicle.integrator {
+            vehicle.integrator = match vehicle.integrator.resolved(vehicle.output_step) {
                 Integrator::Rk4 { step_s } => {
-                    let step = step_s.unwrap_or((vehicle.output_step / 2.0).max(1e-6));
+                    let step = step_s.expect("resolved RK4 step");
                     // A configured maximum above the output interval is never reached.
                     let step = if i == 0 {
                         step

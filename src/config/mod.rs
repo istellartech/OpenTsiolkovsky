@@ -86,6 +86,23 @@ pub enum Integrator {
     },
 }
 
+impl Integrator {
+    /// Fill the implicit RK4 step for both the solver and archived configurations.
+    pub fn resolved(self, output_step: f64) -> Self {
+        match self {
+            Self::Rk4 { step_s } if !step_s.is_some_and(|s| s.is_finite() && s > 0.0) => {
+                let step = if output_step.is_finite() && output_step > 0.0 {
+                    (output_step / 2.0).max(1e-6)
+                } else {
+                    0.1
+                };
+                Self::Rk4 { step_s: Some(step) }
+            }
+            other => other,
+        }
+    }
+}
+
 impl Default for Integrator {
     fn default() -> Self {
         Integrator::Rk4 { step_s: None }

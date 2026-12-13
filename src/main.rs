@@ -43,7 +43,7 @@ struct OutputArgs {
     #[arg(long)]
     no_clobber: bool,
     /// Do not write any output files
-    #[arg(long,conflicts_with_all=["output","auto_dir","no_clobber"])]
+    #[arg(long, conflicts_with_all = ["output", "auto_dir", "no_clobber"])]
     no_files: bool,
 }
 

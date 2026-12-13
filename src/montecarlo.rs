@@ -385,10 +385,9 @@ pub fn run_case(vehicle: &Vehicle, dispersion: &Dispersion, seed: u64, index: u3
         if !stage.mass_initial.is_finite() || stage.mass_initial <= 0.0 {
             return failed(CaseFailure::InvalidStageMass);
         }
-        if stage
-            .separation_time
-            .is_some_and(|t| !t.is_finite() || t <= 0.0)
-        {
+        if stage.separation_time.is_some_and(|t| {
+            !t.is_finite() || t < 0.0 || stage.jettisons.iter().any(|j| j.time >= t)
+        }) {
             return failed(CaseFailure::InvalidSeparationTime);
         }
     }

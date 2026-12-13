@@ -249,22 +249,13 @@ pub(crate) struct Simulator {
 
 impl Simulator {
     pub(crate) fn new(vehicle: Vehicle) -> Self {
-        let integration = match vehicle.integrator {
+        let integration = match vehicle.integrator.resolved(vehicle.output_step) {
             Integrator::Rk45 { abs_tol, rel_tol } => IntegrationMode::Rk45 {
                 solver: DormandPrince54::new(abs_tol, rel_tol, 1.0e-6, 10.0),
             },
-            Integrator::Rk4 { step_s } => {
-                let output = vehicle.output_step;
-                let default_dt = if output.is_finite() && output > 0.0 {
-                    (output / 2.0).max(1.0e-6)
-                } else {
-                    0.1
-                };
-                let step = step_s
-                    .filter(|v| v.is_finite() && *v > 0.0)
-                    .unwrap_or(default_dt);
-                IntegrationMode::Rk4 { step }
-            }
+            Integrator::Rk4 { step_s } => IntegrationMode::Rk4 {
+                step: step_s.expect("resolved RK4 step"),
+            },
         };
 
         let pos_llh = vehicle.launch.llh;

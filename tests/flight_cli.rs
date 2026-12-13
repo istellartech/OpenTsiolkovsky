@@ -196,3 +196,53 @@ fn refinement_keeps_sampling_and_integration_separate() {
         assert!(!dir.join("output").exists());
     }
 }
+
+#[test]
+fn repeated_runs_and_mixed_commands_are_distinguished() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let run = || {
+        let mut c = cli(dir);
+        c.args(["run", &example("momo")]);
+        c
+    };
+    let first = json(&mut run());
+    let second = json(&mut run());
+    assert_eq!(first["summary"], second["summary"]);
+    let mc = cli(dir)
+        .args(["monte-carlo", &example("momo"), "-n", "1", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(mc.status.code(), Some(1));
+    let result: Value = serde_json::from_slice(&mc.stdout).unwrap();
+    assert_eq!(result["error"]["kind"], "io");
+    assert!(!dir.join("output/montecarlo_summary.json").exists());
+    assert!(!dir.join("output/.ots.lock").exists());
+    let manifest = dir.join("output/manifest.json");
+    std::fs::write(&manifest, "unrelated").unwrap();
+    assert_eq!(run().output().unwrap().status.code(), Some(1));
+    assert_eq!(std::fs::read_to_string(manifest).unwrap(), "unrelated");
+}
+
+#[test]
+fn strict_convergence_reports_failure_as_json() {
+    let temp = tempfile::tempdir().unwrap();
+    let out = cli(temp.path())
+        .args([
+            "convergence",
+            &example("momo"),
+            "--json",
+            "--abs-tol",
+            "0",
+            "--rel-tol",
+            "0",
+            "--check",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(result["status"], "ok");
+    assert_eq!(result["passed"], false);
+    assert!(result["runs"][0]["metrics"]["events"].is_object());
+}
