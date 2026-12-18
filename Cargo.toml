@@ -57,3 +57,9 @@ optimization = ["dep:pounce-nlp", "dep:pounce-algorithm", "dep:pounce-restoratio
 [dev-dependencies]
 approx = "0.5"
 tempfile = "3.8"
+
+# Keep local builds and tests small. Use CARGO_PROFILE_DEV_DEBUG=2
+# for source-level debugging or CARGO_INCREMENTAL=1 for faster rebuilds.
+[profile.dev]
+debug = 0
+incremental = false

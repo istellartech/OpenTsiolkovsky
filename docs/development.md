@@ -41,6 +41,20 @@ cargo clippy --all-targets --target wasm32-unknown-unknown --features wasm --no-
 
 C++版との回帰テストは、旧形式の設定（`tests/cpp_reference/*.json`）を変換して飛ばし、保存してある C++ の出力（`*_cpp.csv`）と比べます。基準データの作り直し方は `tests/cpp_reference.rs` の冒頭にあります。意図した違いは [物理モデル](physics.md#旧c版との関係) にあります。
 
+### Rust のビルド容量
+
+開発・テスト時はデバッグ情報と差分コンパイルを既定で無効にしています。必要なときだけ `CARGO_PROFILE_DEV_DEBUG=2 cargo build` や `CARGO_INCREMENTAL=1 cargo build` で有効にできます。
+
+macOS・Linux では開発用の `build.rs` が実行されるときに、このリポジトリの `target/` 全体が 3 GiB 以上なら警告します。自動削除はしません。
+
+```bash
+du -sh target/*             # WASM を含む内訳
+cargo trim-dev --dry-run    # 削除予定の容量を確認
+cargo trim-dev              # 標準設定では target/debug を削除
+```
+
+`cargo trim-dev` は `cargo clean --profile dev` の別名です。開発用 CLI と依存ライブラリは次回のビルドで再生成されます。標準設定ではリリース版と WASM の成果物は残ります。共有の `CARGO_TARGET_DIR` を使っている場合は他のプロジェクトの開発用成果物も対象になるため注意してください。
+
 ## フロントエンド
 
 ```bash

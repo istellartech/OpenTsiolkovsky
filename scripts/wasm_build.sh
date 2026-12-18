@@ -27,6 +27,7 @@ echo "[WASM] Building (target=web, features=wasm)"
 wasm-pack build "$CRATE_DIR" \
   --release \
   --target web \
+  --no-default-features \
   --features wasm
 
 PKG_DIR="$REPO_ROOT/pkg"
